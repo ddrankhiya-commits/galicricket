@@ -1,0 +1,2940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gali Cricket: Unofficial Rules Edition v4 (Online Multiplayer)</title>
+
+<!-- Firebase v9 Compat CDN (Single-file ready, no build tool required) -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #1a120b;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    touch-action: none;
+    user-select: none;
+  }
+  #game-container {
+    position: relative;
+    width: 100%; height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  canvas {
+    display: block;
+    background: #2a1f14;
+    max-width: 100%;
+    max-height: 100%;
+    box-shadow: 0 0 40px rgba(0,0,0,0.6);
+  }
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: linear-gradient(160deg, #3d2914 0%, #1a120b 60%, #0d0a07 100%);
+    color: #f5e6c8;
+    z-index: 10;
+    padding: 14px 16px;
+    text-align: center;
+    overflow-y: auto;
+  }
+  .screen.hidden { display: none; }
+  h1 {
+    font-size: clamp(1.4rem, 5.5vw, 2.3rem);
+    color: #ffcc33;
+    text-shadow: 3px 3px 0 #8b4513, 0 0 20px rgba(255,200,50,0.4);
+    margin-bottom: 4px;
+    letter-spacing: 1px;
+  }
+  .subtitle {
+    font-size: clamp(0.78rem, 2.8vw, 0.96rem);
+    color: #c9a66b;
+    margin-bottom: 10px;
+  }
+  .rules-box {
+    background: rgba(0,0,0,0.42);
+    border: 2px solid #8b6914;
+    border-radius: 12px;
+    padding: 9px 12px;
+    max-width: 390px;
+    margin-bottom: 12px;
+    font-size: 0.74rem;
+    line-height: 1.42;
+    text-align: left;
+  }
+  .rules-box strong { color: #ffcc33; }
+  .mode-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 290px;
+  }
+  .btn {
+    background: linear-gradient(180deg, #e8a317, #c47a0a);
+    color: #1a120b;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-size: 0.9rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 3px 0 #8b5a00, 0 5px 12px rgba(0,0,0,0.4);
+    transition: transform 0.1s, box-shadow 0.1s;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .btn.secondary {
+    background: linear-gradient(180deg, #4b3822, #2e2112);
+    color: #ffcc33;
+    border: 2px solid #8b6914;
+    box-shadow: 0 3px 0 #1a120b;
+    font-size: 0.82rem;
+    padding: 9px 16px;
+  }
+  .btn.online-btn {
+    background: linear-gradient(180deg, #3c2b16, #24180b);
+    color: #ffd966;
+    border: 2px solid #c48a1a;
+    box-shadow: 0 3px 0 #120b05, 0 0 10px rgba(255, 204, 51, 0.15);
+    font-size: 0.82rem;
+    padding: 9px 14px;
+  }
+  .btn.online-btn.primary-online {
+    background: linear-gradient(180deg, #d49212, #9e6506);
+    color: #1a120b;
+    border: 2px solid #ffcc33;
+  }
+  .btn.danger {
+    background: linear-gradient(180deg, #992d22, #6b1d15);
+    color: #ffe6e0;
+    border: 1.5px solid #e74c3c;
+    box-shadow: 0 3px 0 #3a0d09;
+    font-size: 0.82rem;
+    padding: 9px 16px;
+  }
+  .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #8b5a00; }
+  .btn:hover { filter: brightness(1.08); }
+
+  /* ONLINE DIVIDER */
+  .menu-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 290px;
+    margin: 12px 0 9px;
+    color: #ffcc33;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+  .menu-divider::before,
+  .menu-divider::after {
+    content: "";
+    flex: 1;
+    height: 1.5px;
+    background: linear-gradient(90deg, transparent, #8b6914, transparent);
+  }
+
+  /* MODAL OVERLAY (Online Popups / Lobby / Join / Config Alert) */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 6, 3, 0.84);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 25;
+    padding: 18px;
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal-card {
+    width: 100%;
+    max-width: 330px;
+    background: linear-gradient(165deg, #332211, #191008);
+    border: 2px solid #c48a1a;
+    border-radius: 16px;
+    padding: 20px 18px;
+    text-align: center;
+    color: #f5e6c8;
+    box-shadow: 0 12px 35px rgba(0,0,0,0.75);
+  }
+  .modal-card h2 {
+    color: #ffcc33;
+    font-size: 1.2rem;
+    margin-bottom: 10px;
+    letter-spacing: 0.5px;
+  }
+  .modal-card p {
+    font-size: 0.84rem;
+    color: #dfcaa3;
+    line-height: 1.45;
+    margin-bottom: 14px;
+  }
+  .room-code-box {
+    background: rgba(0,0,0,0.5);
+    border: 2px dashed #ffcc33;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 1.9rem;
+    font-weight: 900;
+    letter-spacing: 5px;
+    color: #ffcc33;
+    margin: 10px 0 12px;
+    user-select: all;
+  }
+  .room-input {
+    width: 100%;
+    padding: 11px 14px;
+    font-size: 1.3rem;
+    font-weight: 800;
+    letter-spacing: 4px;
+    text-align: center;
+    text-transform: uppercase;
+    background: rgba(0,0,0,0.55);
+    color: #ffcc33;
+    border: 2px solid #8b6914;
+    border-radius: 10px;
+    outline: none;
+    margin-bottom: 10px;
+  }
+  .room-input:focus { border-color: #ffcc33; }
+  .modal-status {
+    font-size: 0.82rem;
+    color: #88e0ff;
+    margin-bottom: 12px;
+    font-weight: 600;
+    min-height: 18px;
+  }
+  .modal-error {
+    font-size: 0.8rem;
+    color: #ff7b66;
+    margin-bottom: 10px;
+    font-weight: 600;
+    min-height: 16px;
+  }
+  .modal-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .spinner {
+    width: 34px; height: 34px;
+    border: 4px solid rgba(255, 204, 51, 0.25);
+    border-top-color: #ffcc33;
+    border-radius: 50%;
+    margin: 8px auto 12px;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 44px;
+    background: linear-gradient(180deg, rgba(20,12,6,0.95), rgba(20,12,6,0.78));
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    font-size: 0.74rem;
+    color: #f5e6c8;
+    z-index: 5;
+    border-bottom: 2px solid #8b6914;
+    padding: 0 4px;
+    pointer-events: none;
+  }
+  #hud span { white-space: nowrap; }
+  #hud .label { color: #c9a66b; margin-right: 3px; }
+  #hud .val { color: #ffcc33; font-weight: 700; }
+  #role-badge {
+    background: #2ecc71;
+    color: #111;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 0.66rem;
+  }
+  #online-pill {
+    position: absolute;
+    top: 46px;
+    right: 8px;
+    background: rgba(16, 42, 24, 0.88);
+    border: 1px solid #2ecc71;
+    color: #7dffb3;
+    font-size: 0.64rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 10px;
+    z-index: 6;
+    display: none;
+    pointer-events: none;
+  }
+  #online-pill.show { display: block; }
+  #commentary {
+    position: absolute;
+    top: 52px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15,10,5,0.88);
+    border: 1px solid rgba(255,204,51,0.45);
+    color: #ffee88;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    z-index: 6;
+    opacity: 0;
+    transition: opacity 0.25s;
+    pointer-events: none;
+    white-space: nowrap;
+    max-width: 94%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #commentary.show { opacity: 1; }
+
+  /* SHOT DIRECTION BAR */
+  #shot-dir-bar {
+    position: absolute;
+    bottom: 94px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    gap: 5px;
+    padding: 4px 7px;
+    background: rgba(20, 12, 6, 0.88);
+    border: 1px solid rgba(255, 204, 51, 0.45);
+    border-radius: 18px;
+    z-index: 9;
+  }
+  #shot-dir-bar.show { display: flex; }
+  .dir-pill {
+    background: rgba(55, 38, 20, 0.9);
+    color: #e6d2aa;
+    border: 1.5px solid rgba(255, 204, 51, 0.35);
+    border-radius: 12px;
+    padding: 4px 8px;
+    font-size: 0.67rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.12s;
+  }
+  .dir-pill.active {
+    background: #ffcc33;
+    color: #1a120b;
+    border-color: #fff3b0;
+    transform: scale(1.05);
+  }
+
+  #mobile-controls {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 92px;
+    display: none;
+    justify-content: space-around;
+    align-items: center;
+    padding: 4px 10px 10px;
+    background: linear-gradient(0deg, rgba(20,12,6,0.96), rgba(20,12,6,0.5));
+    z-index: 8;
+  }
+  #mobile-controls.show { display: flex; }
+  .ctrl-btn {
+    width: 60px; height: 60px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,200,50,0.55);
+    background: rgba(40,28,14,0.88);
+    color: #ffcc33;
+    font-size: 0.66rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    flex-direction: column;
+    gap: 2px;
+    text-align: center;
+    line-height: 1.15;
+  }
+  .ctrl-btn.hit {
+    width: 74px; height: 74px;
+    background: linear-gradient(180deg, #e8a317, #c47a0a);
+    color: #1a120b;
+    border-color: #ffcc33;
+    font-size: 0.88rem;
+    font-weight: 800;
+  }
+  .ctrl-btn.active, .ctrl-btn:active {
+    background: rgba(255,200,50,0.35);
+    transform: scale(0.93);
+  }
+  .ctrl-btn.hit.active, .ctrl-btn.hit:active {
+    background: linear-gradient(180deg, #ffcc33, #e8a317);
+  }
+  #loft-indicator {
+    position: absolute;
+    bottom: 134px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.82);
+    color: #aaffaa;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    z-index: 7;
+    pointer-events: none;
+    display: none;
+  }
+  #loft-indicator.show { display: block; }
+  .final-score {
+    font-size: 2.1rem;
+    font-weight: 800;
+    color: #ffcc33;
+    margin: 10px 0;
+  }
+  .reason {
+    font-size: 0.95rem;
+    color: #ff8866;
+    margin-bottom: 14px;
+    max-width: 340px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .high-score-note {
+    font-size: 0.88rem;
+    color: #c9a66b;
+    margin-bottom: 18px;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="c"></canvas>
+
+  <!-- START SCREEN -->
+  <div id="start-screen" class="screen">
+    <h1>🏏 Gali Cricket</h1>
+    <div class="subtitle">Unofficial Rules Edition</div>
+    <div class="rules-box">
+      <strong>Desi Rules & Controls:</strong><br>
+      • <strong>Shot Side:</strong> LEFT, STRAIGHT, RIGHT, BACK ya AUTO!<br>
+      • <strong>Sharma Ji Window:</strong> Randomly toot sakti hai — Match Bhang!<br>
+      • <strong>Gappebaaz Fielders:</strong> NPC se baatein + One-Tip One-Hand Out!<br>
+      • <strong>Keys:</strong> ◀/▶ Move • 1-5 Side • SPACE Hit/Bowl • SHIFT Loft/Type
+    </div>
+
+    <!-- EXISTING 3 OFFLINE BUTTONS (UNCHANGED) -->
+    <div class="mode-btns">
+      <button class="btn" id="btn-mode-full">🏆 Full Match (Bat + Bowl)</button>
+      <button class="btn secondary" id="btn-mode-bat">🏏 Batting Only (Endless)</button>
+      <button class="btn secondary" id="btn-mode-bowl">🎯 Bowling Only (2 Overs)</button>
+    </div>
+
+    <!-- NEW ONLINE MULTIPLAYER SECTION -->
+    <div class="menu-divider">🌐 ONLINE MULTIPLAYER</div>
+    <div class="mode-btns">
+      <button class="btn online-btn primary-online" id="btn-online-matchmaking">🔍 MATCHMAKING (Random Player)</button>
+      <button class="btn online-btn" id="btn-online-create">🏠 CREATE ROOM (Play with Friend)</button>
+      <button class="btn online-btn" id="btn-online-join">🔑 JOIN ROOM (Enter Code)</button>
+    </div>
+  </div>
+
+  <!-- ONLINE MODAL: CONFIG ALERT -->
+  <div id="modal-config" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2>⚠️ Firebase Config Missing</h2>
+      <p><strong>Firebase Config add karein online khelne ke liye.</strong><br><br>Is `.html` file ke `&lt;script&gt;` mein upar diye gaye <code>firebaseConfig</code> object mein apna Firebase project config paste karein.</p>
+      <div class="modal-actions">
+        <button class="btn" id="btn-config-ok">THEEK HAI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ONLINE MODAL: CREATE ROOM -->
+  <div id="modal-create" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2>🏠 Room Ban Gaya!</h2>
+      <p>Ye 5-letter Room Code apne dost ko bhejo:</p>
+      <div class="room-code-box" id="created-room-code">-----</div>
+      <div class="modal-status" id="create-status">⏳ Waiting for Friend...</div>
+      <div class="modal-actions">
+        <button class="btn" id="btn-copy-code">📋 COPY CODE</button>
+        <button class="btn danger" id="btn-cancel-create">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ONLINE MODAL: JOIN ROOM -->
+  <div id="modal-join" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2>🔑 Join Room</h2>
+      <p>Dost ka 5-character Room Code daalein:</p>
+      <input type="text" id="join-code-input" class="room-input" maxlength="5" placeholder="GALI7" autocomplete="off">
+      <div class="modal-error" id="join-error"></div>
+      <div class="modal-actions">
+        <button class="btn" id="btn-confirm-join">JOIN MATCH</button>
+        <button class="btn secondary" id="btn-cancel-join">BACK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ONLINE MODAL: MATCHMAKING -->
+  <div id="modal-matchmaking" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2>🔍 Matchmaking</h2>
+      <div class="spinner"></div>
+      <div class="modal-status" id="mm-status">Searching for opponent... (15s)</div>
+      <p style="font-size:0.76rem; margin-bottom:12px;">15 second mein koi online player na mila toh AI Bot ke sath match shuru ho jayega.</p>
+      <div class="modal-actions">
+        <button class="btn danger" id="btn-cancel-mm">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INNINGS BREAK SCREEN -->
+  <div id="innings-screen" class="screen hidden">
+    <h1>Innings Break!</h1>
+    <div class="final-score" id="innings-summary">Target: 15</div>
+    <div class="reason" id="innings-desc">Ab tumhari Bowling hai! Target defend karo aur wickets udao!</div>
+    <button class="btn" id="start-innings2-btn">BOWLING SHURU KARO 🎯</button>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div id="gameover-screen" class="screen hidden">
+    <h1 id="go-title">Match Khatam!</h1>
+    <div class="final-score" id="final-score">0</div>
+    <div class="reason" id="go-reason"></div>
+    <div class="high-score-note" id="hs-note"></div>
+    <div class="mode-btns">
+      <button class="btn" id="replay-btn">PLAY AGAIN</button>
+      <button class="btn secondary" id="menu-btn">MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" style="display:none;">
+    <span id="role-badge">BAT</span>
+    <span><span class="label">Score</span><span class="val" id="hud-score">0</span></span>
+    <span><span class="label">Wkts</span><span class="val" id="hud-wkts">0/3</span></span>
+    <span><span class="label">Ov</span><span class="val" id="hud-balls">0.0</span></span>
+    <span id="hud-extra-wrap"><span class="label" id="hud-extra-lbl">HS</span><span class="val" id="hud-extra-val">0</span></span>
+  </div>
+  <div id="online-pill">🌐 LIVE</div>
+  <div id="commentary"></div>
+  <div id="loft-indicator">GROUND SHOT</div>
+
+  <!-- SHOT DIRECTION SELECTOR (VISIBLE WHILE BATTING) -->
+  <div id="shot-dir-bar">
+    <div class="dir-pill active" data-dir="auto">🎲 AUTO</div>
+    <div class="dir-pill" data-dir="left">◀ L</div>
+    <div class="dir-pill" data-dir="straight">▲ STRT</div>
+    <div class="dir-pill" data-dir="right">▶ R</div>
+    <div class="dir-pill" data-dir="back">▼ BACK</div>
+  </div>
+
+  <!-- MOBILE CONTROLS -->
+  <div id="mobile-controls">
+    <div class="ctrl-btn" id="btn-left">◀<br>LEFT</div>
+    <div class="ctrl-btn" id="btn-loft">LOFT<br>OFF</div>
+    <div class="ctrl-btn hit" id="btn-hit">HIT</div>
+    <div class="ctrl-btn" id="btn-right">RIGHT<br>▶</div>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+// =========================================================================
+// 🔥 FIREBASE REALTIME DATABASE CONFIGURATION
+// Apna Firebase Console (Project Settings -> General -> Web App) ka config
+// neeche paste karein. Realtime Database rules mein read/write allow rakhein.
+// =========================================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBk4g-3hG9cXmhW6wdPMBzKwXR8olAMZ5w",
+  authDomain: "galicricket-e8754.firebaseapp.com",
+  databaseURL: "https://galicricket-e8754-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "galicricket-e8754",
+  storageBucket: "galicricket-e8754.firebasestorage.app",
+  messagingSenderId: "972653830210",
+  appId: "1:972653830210:web:d1703174e0110a19ec4ddb"
+};
+
+// ========== FIREBASE INITIALIZATION & ONLINE STATE ==========
+let fbDb = null;
+let myUid = 'p_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36).slice(-4);
+let isOnlineMatch = false;
+let onlineRoomCode = null;
+let onlineIsHost = false;
+let onlineOpponentUid = null;
+let onlineInningsNum = 1;
+let onlineBallSeq = 0;
+let lastProcessedBallSeq = 0;
+let lastProcessedShotSeq = 0;
+let lastProcessedResultSeq = 0;
+let activeFbListeners = [];
+let mmCountdownInterval = null;
+let mmQueueRef = null;
+let onlineInningsTimer = null;
+
+function isFirebaseConfigured() {
+  return Boolean(
+    typeof window.firebase !== 'undefined' &&
+    firebaseConfig.apiKey &&
+    firebaseConfig.databaseURL &&
+    !firebaseConfig.apiKey.includes('YOUR_') &&
+    !firebaseConfig.databaseURL.includes('YOUR_')
+  );
+}
+
+function ensureFirebase() {
+  if (!isFirebaseConfigured()) {
+    document.getElementById('modal-config').classList.remove('hidden');
+    return false;
+  }
+  if (!fbDb) {
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      fbDb = firebase.database();
+    } catch (err) {
+      console.error('Firebase init error:', err);
+      document.getElementById('modal-config').classList.remove('hidden');
+      return false;
+    }
+  }
+  return true;
+}
+
+function addFbListener(ref, eventType, callback) {
+  ref.on(eventType, callback);
+  activeFbListeners.push({ ref, eventType, callback });
+}
+
+function cleanupOnlineSession(removeRoom = false) {
+  for (const item of activeFbListeners) {
+    try { item.ref.off(item.eventType, item.callback); } catch (e) {}
+  }
+  activeFbListeners = [];
+
+  if (mmCountdownInterval) { clearInterval(mmCountdownInterval); mmCountdownInterval = null; }
+  if (onlineInningsTimer) { clearTimeout(onlineInningsTimer); onlineInningsTimer = null; }
+
+  if (mmQueueRef) {
+    try { mmQueueRef.remove(); } catch (e) {}
+    mmQueueRef = null;
+  }
+
+  if (fbDb && onlineRoomCode) {
+    const rRef = fbDb.ref('rooms/' + onlineRoomCode);
+    try {
+      rRef.child('presence/' + myUid).onDisconnect().cancel();
+      if (removeRoom) rRef.remove();
+      else rRef.child('presence/' + myUid).set(false);
+    } catch (e) {}
+  }
+
+  isOnlineMatch = false;
+  onlineRoomCode = null;
+  onlineIsHost = false;
+  onlineOpponentUid = null;
+  onlineInningsNum = 1;
+  onlineBallSeq = 0;
+  lastProcessedBallSeq = 0;
+  lastProcessedShotSeq = 0;
+  lastProcessedResultSeq = 0;
+  document.getElementById('online-pill').classList.remove('show');
+}
+
+function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+// ========== AUDIO ENGINE ==========
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let actx = null;
+function ensureAudio() {
+  if (!actx) actx = new AudioCtx();
+  if (actx.state === 'suspended') actx.resume();
+}
+
+function playTone(freq, type, dur, vol = 0.15, slide = 0) {
+  if (!actx) return;
+  const o = actx.createOscillator();
+  const g = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, actx.currentTime);
+  if (slide) o.frequency.linearRampToValueAtTime(Math.max(40, freq + slide), actx.currentTime + dur);
+  g.gain.setValueAtTime(vol, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+  o.connect(g); g.connect(actx.destination);
+  o.start(); o.stop(actx.currentTime + dur);
+}
+
+function playNoise(dur, vol = 0.12, freq = 1000) {
+  if (!actx) return;
+  const bufSize = Math.floor(actx.sampleRate * dur);
+  const buf = actx.createBuffer(1, bufSize, actx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufSize, 1.5);
+  const src = actx.createBufferSource();
+  src.buffer = buf;
+  const filt = actx.createBiquadFilter();
+  filt.type = 'bandpass'; filt.frequency.value = freq;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(vol, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+  src.connect(filt); filt.connect(g); g.connect(actx.destination);
+  src.start();
+}
+
+const SFX = {
+  bat: () => { playTone(215, 'triangle', 0.08, 0.25, -80); playNoise(0.1, 0.2, 1200); },
+  glass: () => {
+    playNoise(0.5, 0.32, 3600);
+    playTone(1500, 'sawtooth', 0.18, 0.14, -950);
+    setTimeout(() => playTone(980, 'sawtooth', 0.25, 0.12, -650), 65);
+    setTimeout(() => playTone(600, 'square', 0.2, 0.1, -250), 160);
+  },
+  horn: () => {
+    playTone(460, 'square', 0.12, 0.1);
+    setTimeout(() => playTone(420, 'square', 0.16, 0.1), 130);
+  },
+  moo: () => {
+    playTone(130, 'sawtooth', 0.35, 0.14, -40);
+    setTimeout(() => playTone(95, 'sawtooth', 0.4, 0.12, -25), 120);
+  },
+  bark: () => { playTone(360, 'sawtooth', 0.09, 0.1, -120); },
+  chat: () => { playTone(420, 'sine', 0.07, 0.06, 60); },
+  cheer: () => {
+    for (let i = 0; i < 6; i++) {
+      setTimeout(() => playTone(350 + Math.random() * 450, 'triangle', 0.15, 0.07), i * 45);
+    }
+  },
+  whistle: () => { playTone(950, 'sine', 0.22, 0.08, 220); },
+  out: () => { playTone(220, 'square', 0.2, 0.16, -100); setTimeout(() => playTone(140, 'square', 0.3, 0.14), 160); },
+  run: () => playTone(520, 'triangle', 0.09, 0.1, 120),
+  naali: () => { playTone(160, 'sine', 0.25, 0.14, -80); playNoise(0.2, 0.12, 400); },
+  bowl: () => playTone(290, 'sine', 0.09, 0.08, -60),
+  bounce: () => playTone(150, 'sine', 0.05, 0.08, -40)
+};
+
+// ========== CANVAS & SCALING ==========
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const BASE_W = 360;
+const BASE_H = 640;
+let W = BASE_W, H = BASE_H, scale = 1;
+
+function resize() {
+  const maxW = window.innerWidth;
+  const maxH = window.innerHeight;
+  scale = Math.min(maxW / BASE_W, maxH / BASE_H);
+  W = Math.floor(BASE_W * scale);
+  H = Math.floor(BASE_H * scale);
+  canvas.width = W;
+  canvas.height = H;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ========== CONSTANTS (BASE COORDS 360x640) ==========
+const STATE = { MENU: 0, PLAYING: 1, INNINGS_BREAK: 2, OVER: 3 };
+const MAX_WICKETS = 3;
+const FULL_MATCH_BALLS = 12;
+
+const WALL_LEFT = 52;
+const WALL_RIGHT = 308;
+const NAALI_X = 296;
+const NAALI_W = 12;
+const BOUNDARY_Y = 58;
+const BOWLER_Y = 115;
+const CREASE_Y = 445;
+const STUMPS_Y = 466;
+const BACK_WALL_Y = 522;
+const SHARMA_WIN = { x: 10, y: 175, w: 42, h: 48 };
+
+const PARKED_BIKES = [
+  { x: 58, y: 300, w: 18, h: 38, color: '#c0392b' },
+  { x: 274, y: 215, w: 18, h: 38, color: '#2980b9' }
+];
+
+const CHAT_LINES = ['Aur bhai?', 'Chai piyega?', 'Kya haal?', 'Match dekh!', 'Garmi hai!', 'Kahan chala?'];
+const BOWL_TYPES = ['fast', 'swing', 'slow', 'bouncer'];
+
+// ========== GAME STATE ==========
+let gameState = STATE.MENU;
+let gameMode = 'full';
+let playerRole = 'bat';
+let score = 0, wickets = 0, balls = 0, highScore = 0;
+let targetScore = null;
+let loftMode = false;
+let shotDirection = 'auto';
+let lastAutoDirs = [];
+let playerBowlTypeIdx = 0;
+let commentaryTimer = 0;
+let lastTime = 0;
+
+let batsman, bowler, ball, fielders, obstacles, particles, sharma;
+let deliveryPhase = 'wait'; // wait, waiting_bowl, aim_bowl, runup, inplay, sharma_chase, next_ball
+let deliveryTimer = 0;
+let bowlType = 'fast';
+let batSwing = 0;
+let nextObstacleTimer = 1.5;
+let windowBroken = false;
+let screenShake = 0;
+
+// Pending deterministic delivery for online sync
+let pendingOnlineDelivery = null;
+
+// Player bowling aim & meter
+let bowlAimX = BASE_W / 2;
+let bowlMeter = 0.5;
+let bowlMeterDir = 1;
+let aiBatReacted = false;
+
+// ========== INPUT ==========
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); primaryAction(); }
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); secondaryAction(); }
+  if (playerRole === 'bat' && gameState === STATE.PLAYING) {
+    if (e.code === 'Digit1') setShotDirection('auto');
+    if (e.code === 'Digit2') setShotDirection('left');
+    if (e.code === 'Digit3' || e.code === 'ArrowUp' || e.code === 'KeyW') setShotDirection('straight');
+    if (e.code === 'Digit4') setShotDirection('right');
+    if (e.code === 'Digit5' || e.code === 'ArrowDown' || e.code === 'KeyS') setShotDirection('back');
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 800;
+if (isTouch) document.getElementById('mobile-controls').classList.add('show');
+
+function bindBtn(id, downFn, upFn) {
+  const el = document.getElementById(id);
+  const start = e => { e.preventDefault(); ensureAudio(); el.classList.add('active'); downFn(); };
+  const end = e => { e.preventDefault(); el.classList.remove('active'); if (upFn) upFn(); };
+  el.addEventListener('touchstart', start, { passive: false });
+  el.addEventListener('touchend', end, { passive: false });
+  el.addEventListener('touchcancel', end, { passive: false });
+  el.addEventListener('mousedown', start);
+  el.addEventListener('mouseup', end);
+  el.addEventListener('mouseleave', end);
+}
+bindBtn('btn-left', () => { keys['ArrowLeft'] = true; }, () => { keys['ArrowLeft'] = false; });
+bindBtn('btn-right', () => { keys['ArrowRight'] = true; }, () => { keys['ArrowRight'] = false; });
+bindBtn('btn-hit', () => primaryAction());
+bindBtn('btn-loft', () => secondaryAction());
+
+// Shot direction pills
+document.querySelectorAll('.dir-pill').forEach(pill => {
+  const pick = e => {
+    e.preventDefault();
+    ensureAudio();
+    setShotDirection(pill.dataset.dir);
+  };
+  pill.addEventListener('touchstart', pick, { passive: false });
+  pill.addEventListener('mousedown', pick);
+});
+
+function setShotDirection(dir) {
+  shotDirection = dir;
+  document.querySelectorAll('.dir-pill').forEach(p => {
+    p.classList.toggle('active', p.dataset.dir === dir);
+  });
+  const ind = document.getElementById('loft-indicator');
+  const names = {
+    auto: '🎲 SHOT SIDE: AUTO (RANDOM)',
+    left: '◀ SHOT SIDE: LEFT (WINDOW RISK!)',
+    straight: '▲ SHOT SIDE: STRAIGHT',
+    right: '▶ SHOT SIDE: RIGHT (NAALI SIDE)',
+    back: '▼ SHOT SIDE: PEECHE (SCOOP/GLANCE)'
+  };
+  ind.textContent = names[dir];
+  ind.style.color = '#ffcc33';
+  ind.classList.add('show');
+  setTimeout(() => ind.classList.remove('show'), 1000);
+}
+
+function primaryAction() {
+  if (gameState !== STATE.PLAYING) return;
+  if (playerRole === 'bat') {
+    tryHit();
+  } else {
+    if (deliveryPhase === 'aim_bowl') launchPlayerBowl();
+  }
+}
+
+function secondaryAction() {
+  if (gameState !== STATE.PLAYING) return;
+  if (playerRole === 'bat') {
+    toggleLoft();
+  } else {
+    playerBowlTypeIdx = (playerBowlTypeIdx + 1) % BOWL_TYPES.length;
+    updateControlLabels();
+    const ind = document.getElementById('loft-indicator');
+    ind.textContent = 'BALL: ' + BOWL_TYPES[playerBowlTypeIdx].toUpperCase();
+    ind.style.color = '#66d9ff';
+    ind.classList.add('show');
+    setTimeout(() => ind.classList.remove('show'), 1100);
+  }
+}
+
+function toggleLoft() {
+  loftMode = !loftMode;
+  updateControlLabels();
+  const ind = document.getElementById('loft-indicator');
+  if (loftMode) {
+    ind.textContent = '🔥 LOFTED SHOT (SIX / CATCH RISK)';
+    ind.style.color = '#ff8866';
+  } else {
+    ind.textContent = 'GROUND SHOT (SAFE)';
+    ind.style.color = '#aaffaa';
+  }
+  ind.classList.add('show');
+  setTimeout(() => ind.classList.remove('show'), 1100);
+}
+
+function updateControlLabels() {
+  const btnLoft = document.getElementById('btn-loft');
+  const btnHit = document.getElementById('btn-hit');
+  const badge = document.getElementById('role-badge');
+  const dirBar = document.getElementById('shot-dir-bar');
+
+  if (playerRole === 'bat') {
+    badge.textContent = isOnlineMatch ? 'ONLINE BAT' : 'BAT';
+    badge.style.background = '#2ecc71';
+    btnHit.textContent = 'HIT';
+    dirBar.classList.add('show');
+    if (loftMode) {
+      btnLoft.innerHTML = 'LOFT<br>ON';
+      btnLoft.style.borderColor = '#ff8866';
+    } else {
+      btnLoft.innerHTML = 'LOFT<br>OFF';
+      btnLoft.style.borderColor = 'rgba(255,200,50,0.55)';
+    }
+  } else {
+    badge.textContent = isOnlineMatch ? 'ONLINE BOWL' : 'BOWL';
+    badge.style.background = '#3498db';
+    btnHit.textContent = 'BOWL';
+    dirBar.classList.remove('show');
+    const t = BOWL_TYPES[playerBowlTypeIdx].toUpperCase();
+    btnLoft.innerHTML = 'TYPE<br>' + t.slice(0, 5);
+    btnLoft.style.borderColor = '#66d9ff';
+  }
+}
+
+// ========== OFFLINE & COMMON UI BINDINGS ==========
+document.getElementById('btn-mode-full').onclick = () => { ensureAudio(); cleanupOnlineSession(); startMatch('full'); };
+document.getElementById('btn-mode-bat').onclick = () => { ensureAudio(); cleanupOnlineSession(); startMatch('bat'); };
+document.getElementById('btn-mode-bowl').onclick = () => { ensureAudio(); cleanupOnlineSession(); startMatch('bowl'); };
+
+document.getElementById('replay-btn').onclick = () => {
+  ensureAudio();
+  if (isOnlineMatch) {
+    cleanupOnlineSession();
+    document.getElementById('gameover-screen').classList.add('hidden');
+    document.getElementById('start-screen').classList.remove('hidden');
+  } else {
+    startMatch(gameMode);
+  }
+};
+
+document.getElementById('menu-btn').onclick = () => {
+  cleanupOnlineSession();
+  gameState = STATE.MENU;
+  document.getElementById('gameover-screen').classList.add('hidden');
+  document.getElementById('start-screen').classList.remove('hidden');
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('shot-dir-bar').classList.remove('show');
+};
+
+document.getElementById('start-innings2-btn').onclick = () => {
+  ensureAudio();
+  if (isOnlineMatch) return; // Online innings swap is auto-synced
+  document.getElementById('innings-screen').classList.add('hidden');
+  document.getElementById('hud').style.display = 'flex';
+  playerRole = 'bowl';
+  score = 0; wickets = 0; balls = 0;
+  gameState = STATE.PLAYING;
+  resetEntities();
+  updateControlLabels();
+  updateHUD();
+  showCommentary(`Target ${targetScore} defend karo! Aim karke BOWL dabao! 🎯`, 2.4);
+};
+
+// ========== ONLINE MULTIPLAYER UI BINDINGS ==========
+document.getElementById('btn-config-ok').onclick = () => {
+  document.getElementById('modal-config').classList.add('hidden');
+};
+
+document.getElementById('btn-online-create').onclick = () => {
+  ensureAudio();
+  if (!ensureFirebase()) return;
+  openCreateRoomFlow();
+};
+
+document.getElementById('btn-online-join').onclick = () => {
+  ensureAudio();
+  if (!ensureFirebase()) return;
+  document.getElementById('join-code-input').value = '';
+  document.getElementById('join-error').textContent = '';
+  document.getElementById('modal-join').classList.remove('hidden');
+  setTimeout(() => document.getElementById('join-code-input').focus(), 100);
+};
+
+document.getElementById('btn-online-matchmaking').onclick = () => {
+  ensureAudio();
+  if (!ensureFirebase()) return;
+  openMatchmakingFlow();
+};
+
+document.getElementById('btn-copy-code').onclick = () => {
+  const code = document.getElementById('created-room-code').textContent;
+  const btn = document.getElementById('btn-copy-code');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).catch(() => {});
+  }
+  btn.textContent = '✅ COPIED!';
+  setTimeout(() => { btn.textContent = '📋 COPY CODE'; }, 1400);
+};
+
+document.getElementById('btn-cancel-create').onclick = () => {
+  cleanupOnlineSession(true);
+  document.getElementById('modal-create').classList.add('hidden');
+};
+
+document.getElementById('btn-cancel-join').onclick = () => {
+  document.getElementById('modal-join').classList.add('hidden');
+};
+
+document.getElementById('btn-confirm-join').onclick = () => {
+  const raw = document.getElementById('join-code-input').value.trim().toUpperCase();
+  if (raw.length !== 5) {
+    document.getElementById('join-error').textContent = '5-character code daalein (e.g. GALI7)';
+    return;
+  }
+  joinRoomByCode(raw);
+};
+
+document.getElementById('btn-cancel-mm').onclick = () => {
+  cleanupOnlineSession();
+  document.getElementById('modal-matchmaking').classList.add('hidden');
+};
+
+// ========== ONLINE FLOWS: CREATE, JOIN, MATCHMAKING ==========
+function openCreateRoomFlow() {
+  cleanupOnlineSession();
+  const code = generateRoomCode();
+  onlineRoomCode = code;
+  onlineIsHost = true;
+
+  document.getElementById('created-room-code').textContent = code;
+  document.getElementById('create-status').textContent = '⏳ Waiting for Friend...';
+  document.getElementById('modal-create').classList.remove('hidden');
+
+  const roomRef = fbDb.ref('rooms/' + code);
+  const initialData = {
+    hostId: myUid,
+    guestId: null,
+    status: 'waiting',
+    innings: 1,
+    target: null,
+    hostScore: 0,
+    createdAt: Date.now(),
+    presence: { [myUid]: true }
+  };
+
+  roomRef.set(initialData).then(() => {
+    roomRef.child('presence/' + myUid).onDisconnect().set(false);
+    addFbListener(roomRef, 'value', snap => {
+      const data = snap.val();
+      if (!data) return;
+      if (data.status === 'playing' && data.guestId && !isOnlineMatch) {
+        onlineOpponentUid = data.guestId;
+        document.getElementById('create-status').textContent = '✅ Friend Connected! Match Shuru...';
+        setTimeout(() => {
+          document.getElementById('modal-create').classList.add('hidden');
+          beginOnlineMatch(code, true, data.guestId);
+        }, 500);
+      }
+    });
+  }).catch(() => {
+    document.getElementById('create-status').textContent = '❌ Network / Firebase Rules Error';
+  });
+}
+
+function joinRoomByCode(code) {
+  const errEl = document.getElementById('join-error');
+  errEl.textContent = 'Connecting...';
+  const roomRef = fbDb.ref('rooms/' + code);
+
+  roomRef.once('value').then(snap => {
+    const data = snap.val();
+    if (!data) {
+      errEl.textContent = 'Room nahi mila! Code dobara check karein.';
+      return;
+    }
+    if (data.status !== 'waiting' || data.guestId) {
+      errEl.textContent = 'Ye room full hai ya match chal raha hai.';
+      return;
+    }
+    if (data.hostId === myUid) {
+      errEl.textContent = 'Ye aapka hi room hai!';
+      return;
+    }
+
+    roomRef.update({
+      guestId: myUid,
+      status: 'playing',
+      ['presence/' + myUid]: true
+    }).then(() => {
+      roomRef.child('presence/' + myUid).onDisconnect().set(false);
+      document.getElementById('modal-join').classList.add('hidden');
+      beginOnlineMatch(code, false, data.hostId);
+    });
+  }).catch(() => {
+    errEl.textContent = 'Connection error! Firebase config/rules check karein.';
+  });
+}
+
+function openMatchmakingFlow() {
+  cleanupOnlineSession();
+  const modal = document.getElementById('modal-matchmaking');
+  const statusEl = document.getElementById('mm-status');
+  modal.classList.remove('hidden');
+  statusEl.textContent = 'Searching for opponent... (15s)';
+
+  const queueRoot = fbDb.ref('matchmaking_queue');
+
+  queueRoot.once('value').then(snap => {
+    const queue = snap.val() || {};
+    const now = Date.now();
+    let foundPeerUid = null;
+
+    for (const uid of Object.keys(queue)) {
+      const entry = queue[uid];
+      if (uid !== myUid && entry && !entry.matchedRoom && (now - (entry.createdAt || 0) < 45000)) {
+        foundPeerUid = uid;
+        break;
+      }
+    }
+
+    if (foundPeerUid) {
+      // Pair with waiting player! Waiting player = Host (Bat 1st), Me = Guest (Bowl 1st)
+      const code = generateRoomCode();
+      const roomRef = fbDb.ref('rooms/' + code);
+      roomRef.set({
+        hostId: foundPeerUid,
+        guestId: myUid,
+        status: 'playing',
+        innings: 1,
+        target: null,
+        hostScore: 0,
+        createdAt: Date.now(),
+        presence: { [foundPeerUid]: true, [myUid]: true }
+      }).then(() => {
+        roomRef.child('presence/' + myUid).onDisconnect().set(false);
+        // Notify waiting player via their queue node
+        queueRoot.child(foundPeerUid).update({ matchedRoom: code, guestId: myUid }).then(() => {
+          modal.classList.add('hidden');
+          beginOnlineMatch(code, false, foundPeerUid);
+        });
+      });
+    } else {
+      // Add self to queue and wait up to 15 seconds
+      mmQueueRef = queueRoot.child(myUid);
+      mmQueueRef.set({ uid: myUid, createdAt: Date.now(), matchedRoom: null });
+      mmQueueRef.onDisconnect().remove();
+
+      let secsLeft = 15;
+      mmCountdownInterval = setInterval(() => {
+        secsLeft--;
+        statusEl.textContent = `Searching for opponent... (${secsLeft}s)`;
+        if (secsLeft <= 0) {
+          cleanupOnlineSession();
+          modal.classList.add('hidden');
+          startMatch('full');
+          showCommentary('🤖 Koi online player nahi mila — AI Bot ke sath match shuru!', 2.6);
+        }
+      }, 1000);
+
+      addFbListener(mmQueueRef, 'value', qSnap => {
+        const val = qSnap.val();
+        if (val && val.matchedRoom && val.guestId && !isOnlineMatch) {
+          const roomCode = val.matchedRoom;
+          const guestUid = val.guestId;
+          clearInterval(mmCountdownInterval);
+          mmCountdownInterval = null;
+          try { mmQueueRef.remove(); } catch (e) {}
+          mmQueueRef = null;
+          modal.classList.add('hidden');
+          fbDb.ref('rooms/' + roomCode + '/presence/' + myUid).onDisconnect().set(false);
+          beginOnlineMatch(roomCode, true, guestUid);
+        }
+      });
+    }
+  }).catch(() => {
+    cleanupOnlineSession();
+    modal.classList.add('hidden');
+    document.getElementById('modal-config').classList.remove('hidden');
+  });
+}
+
+// ========== ONLINE MATCH LIFECYCLE & REAL-TIME SYNC ==========
+function beginOnlineMatch(code, isHost, opponentUid) {
+  // Clear lobby listeners before attaching gameplay listeners
+  for (const item of activeFbListeners) {
+    try { item.ref.off(item.eventType, item.callback); } catch (e) {}
+  }
+  activeFbListeners = [];
+
+  isOnlineMatch = true;
+  onlineRoomCode = code;
+  onlineIsHost = isHost;
+  onlineOpponentUid = opponentUid;
+  onlineInningsNum = 1;
+  onlineBallSeq = 0;
+  lastProcessedBallSeq = 0;
+  lastProcessedShotSeq = 0;
+  lastProcessedResultSeq = 0;
+
+  gameMode = 'full';
+  playerRole = isHost ? 'bat' : 'bowl'; // Creator bats first, Joiner bowls first
+  targetScore = null;
+  score = 0; wickets = 0; balls = 0;
+  loftMode = false;
+  playerBowlTypeIdx = 0;
+
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('innings-screen').classList.add('hidden');
+  document.getElementById('gameover-screen').classList.add('hidden');
+  document.getElementById('hud').style.display = 'flex';
+  const pill = document.getElementById('online-pill');
+  pill.textContent = `🌐 ROOM ${code}`;
+  pill.classList.add('show');
+
+  gameState = STATE.PLAYING;
+  resetEntities();
+  updateControlLabels();
+  updateHUD();
+
+  if (playerRole === 'bat') {
+    showCommentary('🌐 Online Match! Innings 1: Tumhari Batting! Bowler ka wait...', 2.5);
+  } else {
+    showCommentary('🌐 Online Match! Innings 1: Tumhari Bowling! Aim karke BOWL dabao!', 2.5);
+  }
+
+  attachRoomSyncListeners(code);
+}
+
+function attachRoomSyncListeners(code) {
+  const roomRef = fbDb.ref('rooms/' + code);
+
+  // 1. Disconnect Listener
+  addFbListener(roomRef.child('presence/' + onlineOpponentUid), 'value', snap => {
+    if (!isOnlineMatch) return;
+    if (gameState !== STATE.PLAYING && gameState !== STATE.INNINGS_BREAK) return;
+    const val = snap.val();
+    if (val === false || val === null) {
+      endGame(
+        'OPPONENT LEFT! 🏆',
+        'Dusra player game chhod kar chala gaya — Tum JEET GAYE!',
+        'WIN BY WALKOVER'
+      );
+      cleanupOnlineSession();
+    }
+  });
+
+  // 2. Delivery Listener (Bowler -> Batsman)
+  addFbListener(roomRef.child('currentBall'), 'value', snap => {
+    const d = snap.val();
+    if (!isOnlineMatch || !d || d.innings !== onlineInningsNum) return;
+    if (d.seq <= lastProcessedBallSeq) return;
+    lastProcessedBallSeq = d.seq;
+
+    // Only Batsman needs to receive the delivery from Bowler
+    if (playerRole === 'bat' && gameState === STATE.PLAYING) {
+      pendingOnlineDelivery = d;
+      bowlType = d.bowlType;
+      bowler.x = d.bowlerX;
+      bowler.y = BOWLER_Y - 45;
+      bowler.armAngle = 0;
+      ball.active = false;
+      ball.hitByBat = false;
+      ball.dead = false;
+      batSwing = 0;
+      deliveryPhase = 'runup';
+      SFX.whistle();
+      const labels = {
+        fast: '⚡ Opponent ki FAST BALL!',
+        slow: '🐢 Opponent ki Slow Ball...',
+        swing: '🌀 Opponent ki Swing Ball!',
+        bouncer: '🔥 Opponent ka BOUNCER!'
+      };
+      showCommentary(labels[bowlType] || 'Ball aa rahi hai!', 1.2);
+    }
+  });
+
+  // 3. Shot Impulse Listener (Batsman -> Bowler)
+  addFbListener(roomRef.child('currentShot'), 'value', snap => {
+    const s = snap.val();
+    if (!isOnlineMatch || !s || s.innings !== onlineInningsNum) return;
+    if (s.seq <= lastProcessedShotSeq) return;
+    lastProcessedShotSeq = s.seq;
+
+    if (playerRole === 'bowl' && gameState === STATE.PLAYING) {
+      batsman.x = s.batsmanX;
+      batSwing = 1.0;
+      if (s.hit) {
+        ball.active = true;
+        ball.hitByBat = true;
+        ball.x = s.ballX;
+        ball.y = s.ballY;
+        ball.vx = s.vx;
+        ball.vy = s.vy;
+        ball.z = s.z;
+        ball.vz = s.vz;
+        ball.wasLofted = s.wasLofted;
+        ball.bounceCount = 0;
+        ball.wallBounced = false;
+        ball.swingAcc = 0;
+        SFX.bat();
+        addParticles(ball.x, ball.y, '#ffcc33', 8);
+        showCommentary('Opponent ne ' + (s.dir || 'shot').toUpperCase() + ' side maara!', 1.1);
+      }
+    }
+  });
+
+  // 4. Authoritative Ball Result Listener (Batsman -> Bowler)
+  addFbListener(roomRef.child('ballResult'), 'value', snap => {
+    const res = snap.val();
+    if (!isOnlineMatch || !res || res.innings !== onlineInningsNum) return;
+    if (res.seq <= lastProcessedResultSeq) return;
+    lastProcessedResultSeq = res.seq;
+
+    if (playerRole === 'bowl' && gameState === STATE.PLAYING) {
+      score = res.score;
+      wickets = res.wickets;
+      balls = res.balls;
+      updateHUD();
+
+      if (res.eventType === 'sharma') {
+        triggerSharmaJi(true);
+        return;
+      }
+
+      if (res.eventType === 'out') { SFX.out(); screenShake = 0.25; }
+      else if (res.eventType === 'boundary') { SFX.cheer(); }
+      else if (res.eventType === 'naali') { SFX.naali(); }
+
+      if (res.commentary) showCommentary(res.commentary, 1.8);
+      ball.dead = true;
+      ball.active = false;
+      deliveryPhase = 'next_ball';
+      deliveryTimer = 1.25;
+      checkInningsEnd();
+    }
+  });
+}
+
+function sendOnlineDelivery(deliveryObj) {
+  if (!isOnlineMatch || !fbDb || !onlineRoomCode) return;
+  fbDb.ref('rooms/' + onlineRoomCode + '/currentBall').set(deliveryObj);
+}
+
+function sendOnlineShot(shotObj) {
+  if (!isOnlineMatch || !fbDb || !onlineRoomCode) return;
+  fbDb.ref('rooms/' + onlineRoomCode + '/currentShot').set(shotObj);
+}
+
+function sendOnlineBallResult(eventType, commentaryMsg) {
+  if (!isOnlineMatch || !fbDb || !onlineRoomCode || playerRole !== 'bat') return;
+  const seq = pendingOnlineDelivery ? pendingOnlineDelivery.seq : ++onlineBallSeq;
+  fbDb.ref('rooms/' + onlineRoomCode + '/ballResult').set({
+    seq,
+    innings: onlineInningsNum,
+    score,
+    wickets,
+    balls,
+    eventType,
+    commentary: commentaryMsg || ''
+  });
+}
+
+function showCommentary(msg, dur = 1.8) {
+  const el = document.getElementById('commentary');
+  el.textContent = msg;
+  el.classList.add('show');
+  commentaryTimer = dur;
+}
+
+function updateHUD() {
+  document.getElementById('hud-score').textContent = score;
+  document.getElementById('hud-wkts').textContent = wickets + '/' + MAX_WICKETS;
+  const ov = Math.floor(balls / 6) + '.' + (balls % 6);
+  document.getElementById('hud-balls').textContent = ov;
+
+  const lbl = document.getElementById('hud-extra-lbl');
+  const val = document.getElementById('hud-extra-val');
+  if (targetScore !== null && (playerRole === 'bowl' || (isOnlineMatch && onlineInningsNum === 2))) {
+    lbl.textContent = 'Tgt';
+    val.textContent = targetScore;
+  } else {
+    lbl.textContent = 'HS';
+    val.textContent = highScore;
+  }
+}
+
+function loadHS() {
+  try { highScore = parseInt(localStorage.getItem('galiCricketHS') || '0', 10); } catch (e) { highScore = 0; }
+}
+function saveHS(s) {
+  if (s > highScore) {
+    highScore = s;
+    try { localStorage.setItem('galiCricketHS', String(highScore)); } catch (e) {}
+  }
+}
+
+// ========== ENTITY SETUP ==========
+function resetEntities() {
+  batsman = {
+    x: BASE_W / 2,
+    y: CREASE_Y,
+    r: 12,
+    speed: 195
+  };
+  bowler = {
+    x: BASE_W / 2,
+    y: BOWLER_Y - 30,
+    targetY: BOWLER_Y,
+    armAngle: 0
+  };
+  ball = {
+    active: false,
+    x: BASE_W / 2, y: BOWLER_Y,
+    vx: 0, vy: 0,
+    z: 0, vz: 0,
+    r: 5,
+    swingAcc: 0,
+    hitByBat: false,
+    wasLofted: false,
+    bounceCount: 0,
+    wallBounced: false,
+    wallRunsAwarded: 0,
+    windowChecked: false,
+    dead: false
+  };
+
+  fielders = [
+    {
+      x: 98, y: 235, homeX: 98, homeY: 235,
+      wanderX: 98, wanderY: 235, wanderTimer: 1.5,
+      speed: 72, shirt: '#e74c3c', role: 'mid-off',
+      state: 'idle', chatTimer: 0, chatMsg: '', chatTarget: null, panicVx: 0, panicVy: 0
+    },
+    {
+      x: 252, y: 255, homeX: 252, homeY: 255,
+      wanderX: 252, wanderY: 255, wanderTimer: 2.2,
+      speed: 72, shirt: '#e74c3c', role: 'mid-on',
+      state: 'idle', chatTimer: 0, chatMsg: '', chatTarget: null, panicVx: 0, panicVy: 0
+    },
+    {
+      x: 246, y: 365, homeX: 246, homeY: 365,
+      wanderX: 246, wanderY: 365, wanderTimer: 1.8,
+      speed: 75, shirt: '#e74c3c', role: 'deep-leg',
+      state: 'idle', chatTimer: 0, chatMsg: '', chatTarget: null, panicVx: 0, panicVy: 0
+    },
+    {
+      x: 180, y: 495, homeX: 180, homeY: 495,
+      wanderX: 180, wanderY: 495, wanderTimer: 99,
+      speed: 68, shirt: '#c0392b', role: 'keeper',
+      state: 'idle', chatTimer: 0, chatMsg: '', chatTarget: null, panicVx: 0, panicVy: 0
+    }
+  ];
+
+  obstacles = [];
+  particles = [];
+  sharma = { active: false, x: SHARMA_WIN.x + 38, y: SHARMA_WIN.y + 24, timer: 0 };
+  windowBroken = false;
+  screenShake = 0;
+  batSwing = 0;
+  bowlAimX = BASE_W / 2;
+  bowlMeter = 0.5;
+  bowlMeterDir = 1;
+  aiBatReacted = false;
+  lastAutoDirs = [];
+  pendingOnlineDelivery = null;
+  nextObstacleTimer = 1.0;
+
+  if (isOnlineMatch) {
+    deliveryPhase = (playerRole === 'bowl') ? 'aim_bowl' : 'waiting_bowl';
+    deliveryTimer = 0;
+  } else if (playerRole === 'bat') {
+    deliveryPhase = 'wait';
+    deliveryTimer = 0.9;
+  } else {
+    deliveryPhase = 'aim_bowl';
+    deliveryTimer = 0;
+  }
+}
+
+function startMatch(mode) {
+  isOnlineMatch = false;
+  gameMode = mode;
+  playerRole = (mode === 'bowl') ? 'bowl' : 'bat';
+  targetScore = null;
+  score = 0; wickets = 0; balls = 0;
+  loftMode = false;
+  playerBowlTypeIdx = 0;
+
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('innings-screen').classList.add('hidden');
+  document.getElementById('gameover-screen').classList.add('hidden');
+  document.getElementById('hud').style.display = 'flex';
+  document.getElementById('online-pill').classList.remove('show');
+
+  gameState = STATE.PLAYING;
+  resetEntities();
+  updateControlLabels();
+  updateHUD();
+
+  if (mode === 'full') showCommentary('Innings 1: 2 Overs Batting! Shot side chuno ya AUTO rakho! 🏏', 2.4);
+  else if (mode === 'bat') showCommentary('Endless Batting! Left/Right/Straight/Back shot maaro! 🏏', 2.4);
+  else showCommentary('Bowling Challenge: Aim set karke BOWL dabao! 🎯', 2.2);
+}
+
+function triggerInningsBreak() {
+  gameState = STATE.INNINGS_BREAK;
+  if (playerRole === 'bat') saveHS(score);
+  targetScore = score + 1;
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('shot-dir-bar').classList.remove('show');
+  document.getElementById('innings-summary').textContent = `Target: ${targetScore} Runs`;
+
+  const btn = document.getElementById('start-innings2-btn');
+  if (isOnlineMatch) {
+    btn.style.display = 'none';
+    const nextRole = (playerRole === 'bat') ? 'bowl' : 'bat';
+    document.getElementById('innings-desc').textContent =
+      nextRole === 'bowl'
+        ? `Tumne ${score} runs banaye! Ab 3 second mein tumhari BOWLING shuru hogi — ${targetScore} defend karo!`
+        : `Opponent ne ${score} runs banaye! Ab 3 second mein tumhari BATTING shuru hogi — ${targetScore} chase karo!`;
+    document.getElementById('innings-screen').classList.remove('hidden');
+
+    onlineInningsTimer = setTimeout(() => {
+      if (!isOnlineMatch || gameState !== STATE.INNINGS_BREAK) return;
+      onlineInningsNum = 2;
+      onlineBallSeq = 0;
+      lastProcessedBallSeq = 0;
+      lastProcessedShotSeq = 0;
+      lastProcessedResultSeq = 0;
+      playerRole = nextRole;
+      score = 0; wickets = 0; balls = 0;
+      document.getElementById('innings-screen').classList.add('hidden');
+      document.getElementById('hud').style.display = 'flex';
+      gameState = STATE.PLAYING;
+      resetEntities();
+      updateControlLabels();
+      updateHUD();
+      showCommentary(
+        playerRole === 'bat'
+          ? `Innings 2: ${targetScore} runs chase karo! Bowler ka wait...`
+          : `Innings 2: ${targetScore} runs defend karo! Aim karke BOWL dabao!`,
+        2.5
+      );
+    }, 3200);
+  } else {
+    btn.style.display = 'inline-block';
+    document.getElementById('innings-desc').textContent = `Tumne ${score} runs banaye! Ab 2 overs bowling karke ${targetScore} runs bachao!`;
+    document.getElementById('innings-screen').classList.remove('hidden');
+  }
+}
+
+function endGame(title, reason, scoreText) {
+  gameState = STATE.OVER;
+  if (playerRole === 'bat') saveHS(score);
+  updateHUD();
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('shot-dir-bar').classList.remove('show');
+  document.getElementById('gameover-screen').classList.remove('hidden');
+  document.getElementById('go-title').textContent = title;
+  document.getElementById('final-score').textContent = scoreText;
+  document.getElementById('go-reason').textContent = reason;
+  document.getElementById('hs-note').textContent = 'Best Batting Score: ' + highScore + ' Runs';
+  document.getElementById('replay-btn').textContent = isOnlineMatch ? 'BACK TO LOBBY' : 'PLAY AGAIN';
+}
+
+// ========== OBSTACLES & PASSERBY NPCS ==========
+function spawnObstacle() {
+  const types = ['passerby', 'passerby', 'scooty', 'doodhwala', 'cow', 'dog'];
+  const t = types[Math.floor(Math.random() * types.length)];
+  const fromLeft = Math.random() < 0.5;
+  const y = 180 + Math.random() * 215;
+
+  let speed = 80;
+  let w = 32, h = 18;
+  let shirt = '#9b59b6';
+  if (t === 'cow') { speed = 26; w = 42; h = 24; }
+  else if (t === 'dog') { speed = 130; w = 22; h = 12; }
+  else if (t === 'scooty') { speed = 125; w = 36; h = 18; }
+  else if (t === 'doodhwala') { speed = 68; w = 36; h = 16; }
+  else if (t === 'passerby') {
+    speed = 38; w = 20; h = 20;
+    const cols = ['#9b59b6', '#f1c40f', '#1abc9c', '#e67e22'];
+    shirt = cols[Math.floor(Math.random() * cols.length)];
+  }
+
+  obstacles.push({
+    type: t,
+    x: fromLeft ? WALL_LEFT - 26 : WALL_RIGHT + 26,
+    y,
+    vx: fromLeft ? speed : -speed,
+    w, h,
+    shirt,
+    hitCooldown: 0,
+    anim: 0,
+    pausedTimer: 0
+  });
+
+  if (t === 'scooty') SFX.horn();
+  if (t === 'dog') SFX.bark();
+  nextObstacleTimer = 2.6 + Math.random() * 3.0;
+}
+
+// ========== BOWLING LOGIC ==========
+function startAIDelivery() {
+  deliveryPhase = 'runup';
+  bowlType = BOWL_TYPES[Math.floor(Math.random() * BOWL_TYPES.length)];
+  bowler.x = BASE_W / 2 + (Math.random() - 0.5) * 32;
+  bowler.y = BOWLER_Y - 45;
+  bowler.armAngle = 0;
+
+  ball.active = false;
+  ball.hitByBat = false;
+  ball.dead = false;
+  batSwing = 0;
+
+  SFX.whistle();
+  const labels = {
+    fast: '⚡ FAST BALL aa rahi hai!',
+    slow: '🐢 Slow Underarm...',
+    swing: '🌀 Swing Ball!',
+    bouncer: '🔥 BOUNCER!'
+  };
+  showCommentary(labels[bowlType], 1.15);
+}
+
+function launchPlayerBowl() {
+  deliveryPhase = 'runup';
+  bowlType = BOWL_TYPES[playerBowlTypeIdx];
+  bowler.x = Math.max(WALL_LEFT + 35, Math.min(NAALI_X - 35, bowlAimX * 0.4 + (BASE_W / 2) * 0.6));
+  bowler.y = BOWLER_Y - 45;
+  bowler.armAngle = 0;
+  ball.active = false;
+  ball.hitByBat = false;
+  ball.dead = false;
+  batSwing = 0;
+  aiBatReacted = false;
+  SFX.whistle();
+
+  if (isOnlineMatch) {
+    // Compute deterministic delivery params and sync to Batsman immediately!
+    const accuracyBonus = 1 - Math.abs(bowlMeter - 0.5) * 2;
+    let speed = 240;
+    let swingAcc = 0;
+    let vz = -18;
+    if (bowlType === 'slow') { speed = 160; vz = 15; }
+    else if (bowlType === 'fast') { speed = 258 + accuracyBonus * 42; }
+    else if (bowlType === 'bouncer') { speed = 255; vz = -46; }
+    else if (bowlType === 'swing') {
+      speed = 220;
+      swingAcc = (Math.random() < 0.5 ? -1 : 1) * (82 + accuracyBonus * 32);
+    }
+    const spread = (1 - accuracyBonus) * 32;
+    const targetX = bowlAimX + (Math.random() - 0.5) * spread;
+    onlineBallSeq++;
+    pendingOnlineDelivery = {
+      seq: onlineBallSeq,
+      innings: onlineInningsNum,
+      bowlerX: bowler.x,
+      targetX,
+      bowlType,
+      speed,
+      swingAcc,
+      vz
+    };
+    sendOnlineDelivery(pendingOnlineDelivery);
+  }
+}
+
+function releaseBall() {
+  deliveryPhase = 'inplay';
+  ball.active = true;
+  ball.x = bowler.x;
+  ball.y = bowler.y + 10;
+  ball.z = 12;
+  ball.vz = -18;
+  ball.hitByBat = false;
+  ball.wasLofted = false;
+  ball.bounceCount = 0;
+  ball.wallBounced = false;
+  ball.wallRunsAwarded = 0;
+  ball.windowChecked = false;
+  ball.dead = false;
+
+  if (isOnlineMatch && pendingOnlineDelivery) {
+    const d = pendingOnlineDelivery;
+    ball.vz = d.vz;
+    ball.swingAcc = d.swingAcc;
+    const timeToCrease = (CREASE_Y - ball.y) / d.speed;
+    ball.vx = (d.targetX - ball.x) / Math.max(0.4, timeToCrease) - (d.swingAcc * timeToCrease * 0.45);
+    ball.vy = d.speed;
+    SFX.bowl();
+    return;
+  }
+
+  const accuracyBonus = (playerRole === 'bowl') ? (1 - Math.abs(bowlMeter - 0.5) * 2) : 0.7;
+
+  let speed = 240;
+  ball.swingAcc = 0;
+  if (bowlType === 'slow') { speed = 160; ball.vz = 15; }
+  else if (bowlType === 'fast') { speed = 258 + accuracyBonus * 42; }
+  else if (bowlType === 'bouncer') { speed = 255; ball.vz = -46; }
+  else if (bowlType === 'swing') {
+    speed = 220;
+    ball.swingAcc = (Math.random() < 0.5 ? -1 : 1) * (82 + accuracyBonus * 32);
+  }
+
+  let targetX;
+  if (playerRole === 'bowl') {
+    const spread = (1 - accuracyBonus) * 32;
+    targetX = bowlAimX + (Math.random() - 0.5) * spread;
+  } else {
+    targetX = BASE_W / 2 + (Math.random() - 0.5) * 44;
+  }
+
+  const timeToCrease = (CREASE_Y - ball.y) / speed;
+  ball.vx = (targetX - ball.x) / Math.max(0.4, timeToCrease) - (ball.swingAcc * timeToCrease * 0.45);
+  ball.vy = speed;
+
+  SFX.bowl();
+}
+
+// ========== MULTI-DIRECTIONAL BATTING LOGIC ==========
+function pickRandomAutoDirection() {
+  const pool = ['straight', 'straight', 'right', 'right', 'left', 'back'];
+  let chosen = pool[Math.floor(Math.random() * pool.length)];
+  if (
+    lastAutoDirs.length >= 2 &&
+    lastAutoDirs[lastAutoDirs.length - 1] === chosen &&
+    lastAutoDirs[lastAutoDirs.length - 2] === chosen
+  ) {
+    const others = ['straight', 'right', 'left', 'back'].filter(d => d !== chosen);
+    chosen = others[Math.floor(Math.random() * others.length)];
+  }
+  lastAutoDirs.push(chosen);
+  if (lastAutoDirs.length > 4) lastAutoDirs.shift();
+  return chosen;
+}
+
+function executeBatHit(quality, isLofted, chosenDir) {
+  ball.hitByBat = true;
+  ball.wasLofted = isLofted;
+  ball.bounceCount = 0;
+  ball.wallBounced = false;
+  ball.wallRunsAwarded = 0;
+  ball.windowChecked = false;
+  ball.swingAcc = 0;
+
+  SFX.bat();
+  addParticles(ball.x, ball.y, '#ffcc33', 8);
+
+  const dir = (chosenDir === 'auto') ? pickRandomAutoDirection() : chosenDir;
+
+  let angle = -Math.PI / 2;
+  if (dir === 'straight') {
+    angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.28;
+  } else if (dir === 'left') {
+    angle = -Math.PI / 2 - (0.38 + Math.random() * 0.72);
+  } else if (dir === 'right') {
+    angle = -Math.PI / 2 + (0.35 + Math.random() * 0.72);
+  } else if (dir === 'back') {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    angle = Math.PI / 2 + side * (0.28 + Math.random() * 0.55);
+  }
+
+  if (quality === 'early') angle -= 0.09;
+  else if (quality === 'late') angle += 0.09;
+
+  const power = quality === 'perfect' ? 1.18 : 0.94;
+  let baseSpeed = isLofted ? 350 : 285;
+  if (dir === 'back') baseSpeed *= 0.72;
+
+  ball.vx = Math.cos(angle) * baseSpeed * power;
+  ball.vy = Math.sin(angle) * baseSpeed * power;
+  ball.z = Math.max(ball.z, 6);
+  ball.vz = isLofted ? (quality === 'perfect' ? 150 : 120) : 30;
+
+  // Sync shot impulse to Bowler's screen in Online Mode!
+  if (isOnlineMatch && playerRole === 'bat') {
+    sendOnlineShot({
+      seq: pendingOnlineDelivery ? pendingOnlineDelivery.seq : ++onlineBallSeq,
+      innings: onlineInningsNum,
+      hit: true,
+      batsmanX: batsman.x,
+      ballX: ball.x,
+      ballY: ball.y,
+      vx: ball.vx,
+      vy: ball.vy,
+      z: ball.z,
+      vz: ball.vz,
+      wasLofted: isLofted,
+      dir
+    });
+  }
+
+  if (playerRole === 'bat') {
+    if (dir === 'back') showCommentary('🔥 Peeche scoop / glance shot!', 1.2);
+    else if (dir === 'straight') showCommentary(isLofted ? '🚀 Seedha lamba shot!' : '💥 Kadak straight drive!', 1.2);
+    else if (dir === 'right') showCommentary('▶ Right side shot! Naali se bacha ke!', 1.1);
+    else showCommentary('◀ Left side shot! Sharma Ji se bachna!', 1.1);
+  } else {
+    showCommentary('AI Batsman ne ' + dir.toUpperCase() + ' side maara!', 1.1);
+  }
+}
+
+function tryHit() {
+  if (gameState !== STATE.PLAYING || playerRole !== 'bat') return;
+  if (batSwing > 0) return;
+
+  batSwing = 1.0;
+  if (deliveryPhase !== 'inplay' || !ball.active || ball.hitByBat || ball.dead) return;
+
+  const dy = ball.y - batsman.y;
+  const dx = Math.abs(ball.x - batsman.x);
+
+  if (dy > -54 && dy < 32 && dx < 48) {
+    let quality = 'perfect';
+    if (dy < -18) quality = 'early';
+    else if (dy > 10) quality = 'late';
+    executeBatHit(quality, loftMode, shotDirection);
+  } else {
+    showCommentary('Hawa mein bat ghuma diya! 😅', 0.9);
+  }
+}
+
+function updateAIBatsman(dt) {
+  if (isOnlineMatch) return; // Online opponent controls their own batting!
+  if (!ball.active || ball.hitByBat) {
+    batsman.x += (BASE_W / 2 - batsman.x) * Math.min(1, dt * 3);
+    return;
+  }
+  const targetX = Math.max(WALL_LEFT + 34, Math.min(NAALI_X - 30, ball.x));
+  const diff = targetX - batsman.x;
+  batsman.x += Math.sign(diff) * Math.min(Math.abs(diff), 135 * dt);
+
+  const dy = ball.y - batsman.y;
+  if (!aiBatReacted && dy > -32 && dy < 16) {
+    aiBatReacted = true;
+    batSwing = 1.0;
+    const dx = Math.abs(ball.x - batsman.x);
+    const missChance = (bowlType === 'fast' || bowlType === 'swing') ? 0.32 : 0.20;
+    if (dx < 36 && Math.random() > missChance) {
+      const r = Math.random();
+      const q = r < 0.33 ? 'early' : (r < 0.66 ? 'late' : 'perfect');
+      const aiLoft = Math.random() < 0.35;
+      executeBatHit(q, aiLoft, 'auto');
+    } else {
+      showCommentary('AI Batsman beat ho gaya! 🔥', 1.0);
+    }
+  }
+}
+
+// ========== HELPERS & MATCH PROGRESSION ==========
+function addParticles(x, y, color, n = 8) {
+  for (let i = 0; i < n; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 165,
+      vy: (Math.random() - 0.5) * 165,
+      life: 0.35 + Math.random() * 0.35,
+      maxLife: 0.7,
+      color,
+      r: 2 + Math.random() * 3
+    });
+  }
+}
+
+function checkInningsEnd() {
+  // Check target chased during 2nd innings (offline or online)
+  const isSecondInnings = isOnlineMatch ? (onlineInningsNum === 2) : (gameMode === 'full' && playerRole === 'bowl');
+
+  if (isSecondInnings && targetScore !== null && score >= targetScore) {
+    setTimeout(() => {
+      if (gameState !== STATE.PLAYING) return;
+      if (isOnlineMatch) {
+        const iWon = (playerRole === 'bat');
+        endGame(
+          iWon ? 'JEET GAYE! 🏆' : 'HAAR GAYE! 😅',
+          iWon ? `Zabardast chase! Tumne ${targetScore} runs bana kar online match jeeta!` : `Opponent ne ${targetScore} runs chase kar liye!`,
+          `${score}/${wickets}`
+        );
+      } else {
+        endGame('Haar Gaye! 😅', `Opponent ne ${targetScore} runs chase kar liye!`, `${score}/${wickets}`);
+      }
+    }, 1200);
+    return true;
+  }
+
+  const outOfWickets = wickets >= MAX_WICKETS;
+  const outOfBalls = (gameMode === 'full' || gameMode === 'bowl' || isOnlineMatch) && balls >= FULL_MATCH_BALLS;
+
+  if (outOfWickets || outOfBalls) {
+    setTimeout(() => {
+      if (gameState !== STATE.PLAYING) return;
+      if (isOnlineMatch) {
+        if (onlineInningsNum === 1) {
+          triggerInningsBreak();
+        } else {
+          // End of Online Innings 2
+          const batWon = score >= targetScore;
+          const tie = score === targetScore - 1;
+          if (tie) {
+            endGame('MATCH TIE! 🤝', 'Kya online thriller tha! Dono barabar rahe!', `${score} - ${score}`);
+          } else {
+            const iWon = (playerRole === 'bat') ? batWon : !batWon;
+            endGame(
+              iWon ? 'JEET GAYE! 🏆' : 'HAAR GAYE! 😅',
+              iWon ? `Shandaar khel! Online match tumhare naam!` : `Target se chook gaye — agle match mein badla lena!`,
+              `${score}/${wickets} (Tgt ${targetScore})`
+            );
+          }
+        }
+      } else if (gameMode === 'full' && playerRole === 'bat') {
+        triggerInningsBreak();
+      } else if (gameMode === 'full' && playerRole === 'bowl') {
+        if (score < targetScore - 1) {
+          endGame('JEET GAYE! 🏆', `Zabardast bowling! Tumne ${(targetScore - 1) - score} runs se match jeet liya!`, `Opp: ${score}/${wickets}`);
+        } else if (score === targetScore - 1) {
+          endGame('MATCH TIE! 🤝', 'Kya thriller tha! Dono teams barabar rahi!', `${score} - ${score}`);
+        } else {
+          endGame('Haar Gaye! 😅', 'Opponent ne target paar kar liya!', `Opp: ${score}/${wickets}`);
+        }
+      } else if (gameMode === 'bat') {
+        endGame('Innings Khatam!', 'All Out! Sab wickets gir gaye.', `${score} Runs`);
+      } else if (gameMode === 'bowl') {
+        endGame('Bowling Khatam! 🎯', `2 Overs mein tumne ${wickets} wickets liye aur sirf ${score} runs diye!`, `${wickets} Wkts | ${score} Runs`);
+      }
+    }, 1300);
+    return true;
+  }
+  return false;
+}
+
+function finishBall(delay = 1.3, countBall = true, eventType = 'normal', syncMsg = '') {
+  if (deliveryPhase === 'next_ball' || deliveryPhase === 'sharma_chase') return;
+  if (countBall) balls++;
+  ball.dead = true;
+  updateHUD();
+  if (isOnlineMatch && playerRole === 'bat') {
+    sendOnlineBallResult(eventType, syncMsg);
+  }
+  deliveryPhase = 'next_ball';
+  deliveryTimer = delay;
+  checkInningsEnd();
+}
+
+function registerOut(msg) {
+  wickets++;
+  SFX.out();
+  screenShake = 0.25;
+  showCommentary(msg, 2.0);
+  finishBall(1.7, true, 'out', msg);
+}
+
+function triggerSharmaJi(fromRemote = false) {
+  if (deliveryPhase === 'sharma_chase') return;
+  windowBroken = true;
+  ball.active = false;
+  deliveryPhase = 'sharma_chase';
+  screenShake = 0.5;
+  SFX.glass();
+  addParticles(SHARMA_WIN.x + SHARMA_WIN.w, SHARMA_WIN.y + SHARMA_WIN.h / 2, '#a8e6ff', 28);
+  sharma.active = true;
+  sharma.x = SHARMA_WIN.x + SHARMA_WIN.w + 8;
+  sharma.y = SHARMA_WIN.y + SHARMA_WIN.h / 2;
+  sharma.timer = 2.6;
+
+  if (isOnlineMatch && playerRole === 'bat' && !fromRemote) {
+    sendOnlineBallResult('sharma', '💥 SHEESHA TOOTA! SHARMA JI AA GAYE! MATCH BHANG!');
+  }
+
+  for (const f of fielders) {
+    f.state = 'panic';
+    f.chatMsg = 'Bhaago! 🏃';
+    const ang = Math.atan2(f.y - sharma.y, f.x - sharma.x) + (Math.random() - 0.5) * 0.5;
+    f.panicVx = Math.cos(ang) * 165;
+    f.panicVy = Math.sin(ang) * 165;
+  }
+  showCommentary('💥 SHEESHA TOOTA! SHARMA JI CHAPPAL LEKE AA GAYE! MATCH BHANG!', 2.6);
+}
+
+// ========== UPDATE LOOP ==========
+function update(dt) {
+  if (gameState !== STATE.PLAYING) return;
+
+  if (commentaryTimer > 0) {
+    commentaryTimer -= dt;
+    if (commentaryTimer <= 0) document.getElementById('commentary').classList.remove('show');
+  }
+
+  if (screenShake > 0) screenShake = Math.max(0, screenShake - dt);
+
+  if (deliveryPhase !== 'sharma_chase') {
+    if (playerRole === 'bat') {
+      if (keys['ArrowLeft'] || keys['KeyA']) batsman.x -= batsman.speed * dt;
+      if (keys['ArrowRight'] || keys['KeyD']) batsman.x += batsman.speed * dt;
+      batsman.x = Math.max(WALL_LEFT + 28, Math.min(NAALI_X - 24, batsman.x));
+    } else {
+      if (deliveryPhase === 'aim_bowl') {
+        if (keys['ArrowLeft'] || keys['KeyA']) bowlAimX -= 180 * dt;
+        if (keys['ArrowRight'] || keys['KeyD']) bowlAimX += 180 * dt;
+        bowlAimX = Math.max(WALL_LEFT + 32, Math.min(NAALI_X - 30, bowlAimX));
+        bowlMeter += bowlMeterDir * dt * 1.45;
+        if (bowlMeter >= 1) { bowlMeter = 1; bowlMeterDir = -1; }
+        if (bowlMeter <= 0) { bowlMeter = 0; bowlMeterDir = 1; }
+      }
+      updateAIBatsman(dt);
+    }
+  }
+
+  if (batSwing > 0) batSwing = Math.max(0, batSwing - dt * 4.5);
+
+  nextObstacleTimer -= dt;
+  if (nextObstacleTimer <= 0 && obstacles.length < 3) {
+    spawnObstacle();
+  }
+
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    if (o.pausedTimer > 0) o.pausedTimer -= dt;
+    else o.x += o.vx * dt;
+    o.anim += dt * 8;
+    if (o.hitCooldown > 0) o.hitCooldown -= dt;
+
+    if (o.type === 'dog' && ball.active && ball.hitByBat) {
+      const dx = ball.x - o.x;
+      const dy = ball.y - o.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 8 && d < 160) {
+        o.x += (dx / d) * 110 * dt;
+        o.y += (dy / d) * 110 * dt;
+      }
+    }
+
+    if (o.x < -70 || o.x > BASE_W + 70) obstacles.splice(i, 1);
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  if (deliveryPhase === 'sharma_chase') {
+    const dx = batsman.x - sharma.x;
+    const dy = batsman.y - sharma.y;
+    const d = Math.hypot(dx, dy) || 1;
+    sharma.x += (dx / d) * 165 * dt;
+    sharma.y += (dy / d) * 165 * dt;
+    batsman.y += 50 * dt;
+    bowler.y -= 90 * dt;
+    for (const f of fielders) {
+      f.x += f.panicVx * dt;
+      f.y += f.panicVy * dt;
+    }
+    sharma.timer -= dt;
+    if (sharma.timer <= 0 || d < 18) {
+      endGame(
+        'MATCH BHANG! 🩴💥',
+        'Sharma Ji ki khidki toot gayi! Uncle chappal leke aa gaye aur sab bhaag gaye!',
+        `${score} Runs`
+      );
+    }
+    return;
+  }
+
+  // ===== FIELDER WANDERING & NPC CHATTING AI =====
+  for (const f of fielders) {
+    if (f.role === 'keeper') continue;
+
+    if (f.state === 'chatting') {
+      f.chatTimer -= dt;
+      if (f.chatTarget && obstacles.includes(f.chatTarget)) {
+        const dx = f.chatTarget.x - f.x;
+        const dy = (f.chatTarget.y - 18) - f.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 14) {
+          f.x += (dx / d) * 65 * dt;
+          f.y += (dy / d) * 65 * dt;
+        }
+      }
+      if (f.chatTimer <= 0 || !f.chatTarget || !obstacles.includes(f.chatTarget)) {
+        f.state = 'idle';
+        f.chatTarget = null;
+        f.chatMsg = '';
+      }
+      continue;
+    }
+
+    if (!ball.active || !ball.hitByBat) {
+      for (const o of obstacles) {
+        if (o.type === 'passerby' || o.type === 'doodhwala') {
+          const d = Math.hypot(o.x - f.x, o.y - f.y);
+          if (d < 85 && Math.random() < 0.04) {
+            f.state = 'chatting';
+            f.chatTimer = 3.6;
+            f.chatTarget = o;
+            f.chatMsg = CHAT_LINES[Math.floor(Math.random() * CHAT_LINES.length)];
+            o.pausedTimer = 2.4;
+            SFX.chat();
+            showCommentary('🗣️ Fielder NPC se baatein karne chala gaya! Mauka hai!', 1.6);
+            break;
+          }
+        }
+      }
+    }
+
+    if (f.state === 'idle' && (!ball.active || !ball.hitByBat)) {
+      f.wanderTimer -= dt;
+      if (f.wanderTimer <= 0) {
+        f.wanderX = Math.max(WALL_LEFT + 22, Math.min(NAALI_X - 24, f.homeX + (Math.random() - 0.5) * 48));
+        f.wanderY = Math.max(BOUNDARY_Y + 45, Math.min(CREASE_Y - 65, f.homeY + (Math.random() - 0.5) * 44));
+        f.wanderTimer = 1.6 + Math.random() * 2.2;
+      }
+      const dx = f.wanderX - f.x;
+      const dy = f.wanderY - f.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 3) {
+        f.x += (dx / d) * 32 * dt;
+        f.y += (dy / d) * 32 * dt;
+      }
+    }
+  }
+
+  // ===== DELIVERY STATE MACHINE =====
+  if (deliveryPhase === 'wait' || deliveryPhase === 'next_ball') {
+    deliveryTimer -= dt;
+    if (deliveryTimer <= 0 && wickets < MAX_WICKETS) {
+      if ((gameMode !== 'bat' || isOnlineMatch) && balls >= FULL_MATCH_BALLS) return;
+      if (isOnlineMatch) {
+        deliveryPhase = (playerRole === 'bowl') ? 'aim_bowl' : 'waiting_bowl';
+      } else if (playerRole === 'bat') {
+        startAIDelivery();
+      } else {
+        deliveryPhase = 'aim_bowl';
+      }
+    }
+    return;
+  }
+
+  if (deliveryPhase === 'aim_bowl' || deliveryPhase === 'waiting_bowl') return;
+
+  if (deliveryPhase === 'runup') {
+    bowler.y += 98 * dt;
+    bowler.armAngle += dt * 12;
+    if (bowler.y >= bowler.targetY) releaseBall();
+    return;
+  }
+
+  // ===== BALL IN PLAY PHYSICS =====
+  if (deliveryPhase === 'inplay' && ball.active) {
+    if (!ball.hitByBat && ball.swingAcc !== 0) {
+      ball.vx += ball.swingAcc * dt;
+    }
+
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    ball.vz -= 285 * dt;
+    ball.z += ball.vz * dt;
+    if (ball.z <= 0) {
+      ball.z = 0;
+      if (Math.abs(ball.vz) > 24) {
+        ball.vz = -ball.vz * 0.56;
+        ball.bounceCount++;
+        if (ball.hitByBat) SFX.bounce();
+      } else {
+        ball.vz = 0;
+      }
+      if (ball.hitByBat) {
+        ball.vx *= Math.pow(0.46, dt);
+        ball.vy *= Math.pow(0.46, dt);
+      }
+    }
+
+    // In Online Mode, Bowler's client only animates visuals; Batsman's client is authoritative for outcomes
+    const isAuthoritative = !isOnlineMatch || (playerRole === 'bat');
+
+    if (!isAuthoritative) {
+      // Visual-only wall bounces & fielder chase on Bowler screen until ballResult arrives
+      if (ball.x - ball.r < WALL_LEFT) { ball.x = WALL_LEFT + ball.r; ball.vx = Math.abs(ball.vx) * 0.72; }
+      if (ball.x + ball.r > WALL_RIGHT) { ball.x = WALL_RIGHT - ball.r; ball.vx = -Math.abs(ball.vx) * 0.72; }
+      if (ball.y > BACK_WALL_Y - 4) { ball.vy = 0; ball.vx = 0; }
+      if (ball.hitByBat) {
+        for (const f of fielders) {
+          if (f.state === 'chatting') continue;
+          const dx = ball.x - f.x, dy = ball.y - f.y, d = Math.hypot(dx, dy);
+          if (d > 6 && d < 180) { f.x += (dx / d) * f.speed * dt; f.y += (dy / d) * f.speed * dt; }
+        }
+      }
+      return;
+    }
+
+    // --- CHECK CLEAN BOWLED ---
+    if (!ball.hitByBat) {
+      if (ball.y >= STUMPS_Y - 5 && ball.y <= STUMPS_Y + 14 && Math.abs(ball.x - BASE_W / 2) < 16) {
+        addParticles(BASE_W / 2, STUMPS_Y, '#d35400', 14);
+        registerOut('🎯 CLEAN BOWLED! Eent (stumps) bikhar gayi!');
+        return;
+      }
+      if (ball.y > BACK_WALL_Y - 6) {
+        const msg = 'Dot ball! Keeper ne rok li.';
+        showCommentary(msg, 1.0);
+        finishBall(0.95, true, 'normal', msg);
+        return;
+      }
+    }
+
+    // --- POST-HIT RULES ---
+    if (ball.hitByBat) {
+      const speed = Math.hypot(ball.vx, ball.vy);
+
+      // 1. BALANCED SHARMA JI'S WINDOW CHECK
+      if (
+        !ball.windowChecked &&
+        ball.x - ball.r <= WALL_LEFT + 3 &&
+        ball.y >= SHARMA_WIN.y &&
+        ball.y <= SHARMA_WIN.y + SHARMA_WIN.h
+      ) {
+        ball.windowChecked = true;
+        const breakChance = (ball.wasLofted || ball.z > 10) ? 0.28 : 0.08;
+        if (Math.random() < breakChance) {
+          triggerSharmaJi();
+          return;
+        } else {
+          showCommentary('😅 Baal-baal bachi Sharma Ji ki khidki!', 1.4);
+        }
+      }
+
+      // 2. TOP BOUNDARY (4 or 6)
+      if (ball.y <= BOUNDARY_Y) {
+        let msg;
+        if (ball.wasLofted && ball.bounceCount === 0) {
+          score += 6;
+          SFX.cheer();
+          addParticles(ball.x, BOUNDARY_Y, '#ffcc33', 18);
+          msg = '🚀 CHHAKKA! +6 Runs! Mohalla hil gaya!';
+        } else {
+          score += 4;
+          SFX.cheer();
+          addParticles(ball.x, BOUNDARY_Y, '#2ecc71', 14);
+          msg = '🏏 CHAUKA! +4 Runs! Seedha boundary paar!';
+        }
+        showCommentary(msg, 1.7);
+        finishBall(1.4, true, 'boundary', msg);
+        return;
+      }
+
+      // 3. BACK WALL (BEHIND THE WICKET SHOTS)
+      if (ball.y + ball.r >= BACK_WALL_Y) {
+        ball.y = BACK_WALL_Y - ball.r;
+        ball.vy = -Math.abs(ball.vy) * 0.65;
+        ball.wallBounced = true;
+        ball.bounceCount++;
+        SFX.bounce();
+        if (ball.wallRunsAwarded === 0) {
+          score += 1;
+          ball.wallRunsAwarded = 1;
+          SFX.run();
+          showCommentary('Peeche deewar se lagi! +1 Run (Desi Glance)!', 1.3);
+          updateHUD();
+        }
+      }
+
+      // 4. NAALI (RIGHT DRAIN) CHECK
+      if (ball.x >= NAALI_X && ball.z < 5) {
+        score = Math.max(0, score - 2);
+        SFX.naali();
+        addParticles(ball.x, ball.y, '#2c3e50', 10);
+        const msg = '🤢 Ball Naali mein gayi! -2 Runs (Dhoke lao!)';
+        showCommentary(msg, 1.9);
+        finishBall(1.5, true, 'naali', msg);
+        return;
+      }
+
+      // 5. LEFT & RIGHT HOUSE WALL BOUNCES
+      if (ball.x - ball.r < WALL_LEFT) {
+        ball.x = WALL_LEFT + ball.r;
+        ball.vx = Math.abs(ball.vx) * 0.72;
+        ball.wallBounced = true;
+        ball.bounceCount++;
+        SFX.bounce();
+        if (ball.wallRunsAwarded === 0) {
+          const runs = ball.y < 245 ? 2 : 1;
+          score += runs;
+          ball.wallRunsAwarded = runs;
+          SFX.run();
+          showCommentary(`Left wall bounce! +${runs} Run${runs > 1 ? 's' : ''}`, 1.2);
+          updateHUD();
+        }
+      } else if (ball.x + ball.r > WALL_RIGHT) {
+        ball.x = WALL_RIGHT - ball.r;
+        ball.vx = -Math.abs(ball.vx) * 0.72;
+        ball.wallBounced = true;
+        ball.bounceCount++;
+        SFX.bounce();
+        if (ball.wallRunsAwarded === 0) {
+          const runs = ball.y < 245 ? 2 : 1;
+          score += runs;
+          ball.wallRunsAwarded = runs;
+          SFX.run();
+          showCommentary(`Right wall bounce! +${runs} Run${runs > 1 ? 's' : ''}`, 1.2);
+          updateHUD();
+        }
+      }
+
+      // 6. PARKED BIKES COLLISION
+      for (const b of PARKED_BIKES) {
+        if (
+          ball.z < 14 &&
+          ball.x + ball.r > b.x && ball.x - ball.r < b.x + b.w &&
+          ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h
+        ) {
+          ball.vx = -ball.vx * 0.65;
+          ball.vy = -ball.vy * 0.65;
+          SFX.bounce();
+          addParticles(ball.x, ball.y, '#ecf0f1', 6);
+          showCommentary('🏍️ Parked bike se takra gayi ball!', 1.1);
+        }
+      }
+
+      // 7. DYNAMIC OBSTACLES COLLISION
+      for (const o of obstacles) {
+        if (
+          o.hitCooldown <= 0 &&
+          ball.z < 18 &&
+          Math.abs(ball.x - o.x) < o.w * 0.55 + ball.r &&
+          Math.abs(ball.y - o.y) < o.h * 0.55 + ball.r
+        ) {
+          o.hitCooldown = 0.6;
+          if (o.type === 'cow') {
+            ball.vx = 0; ball.vy = 0; ball.vz = 0;
+            SFX.moo();
+            const msg = '🐄 Gaay Mata beech mein aa gayi! Ball dead!';
+            showCommentary(msg, 1.7);
+            finishBall(1.4, true, 'normal', msg);
+            return;
+          } else if (o.type === 'scooty') {
+            ball.vx = -ball.vx * 0.7 + o.vx * 0.5;
+            ball.vy = -ball.vy * 0.5;
+            SFX.horn();
+            showCommentary('🛵 Scooty wale ne ball deflect kar di!', 1.2);
+          } else if (o.type === 'doodhwala') {
+            ball.vx = -ball.vx * 0.6;
+            ball.vy = -ball.vy * 0.6;
+            SFX.bounce();
+            showCommentary('🚲 Doodhwale ke dibbe par lagi ball!', 1.2);
+          } else if (o.type === 'dog') {
+            ball.vx *= 0.4; ball.vy *= 0.4;
+            SFX.bark();
+            showCommentary('🐕 Kutta ball ke peeche bhaag raha hai!', 1.2);
+          } else if (o.type === 'passerby') {
+            ball.vx = -ball.vx * 0.5;
+            ball.vy = -ball.vy * 0.5;
+            SFX.bounce();
+            showCommentary('😅 Raahgir ko lag gayi ball! "Sorry uncle!"', 1.3);
+          }
+        }
+      }
+
+      // 8. FIELDERS AI & CATCHING
+      for (const f of fielders) {
+        if (f.state === 'chatting') continue;
+
+        const dx = ball.x - f.x;
+        const dy = ball.y - f.y;
+        const d = Math.hypot(dx, dy);
+
+        if (d > 6 && d < 180) {
+          f.x += (dx / d) * f.speed * dt;
+          f.y += (dy / d) * f.speed * dt;
+        }
+
+        if (d < 13) {
+          if (ball.z > 3 && ball.bounceCount === 0) {
+            registerOut('🙌 DIRECT CATCH OUT! Fielder ne lapak liya!');
+            return;
+          } else if (ball.bounceCount === 1 && (ball.z > 1.5 || ball.wallBounced)) {
+            registerOut('☝️ ONE-TIP ONE-HAND OUT! Gali rule pakka hai!');
+            return;
+          } else {
+            let msg = 'Fielder ne ball rok li!';
+            if (ball.wallRunsAwarded === 0) {
+              const runDist = Math.hypot(ball.x - batsman.x, ball.y - batsman.y);
+              if (runDist > 140) {
+                score += 1;
+                SFX.run();
+                msg = 'Fielder ne roka, par 1 Run mil gaya!';
+              } else {
+                msg = 'Fielder ne ball rok li! No run.';
+              }
+            } else {
+              msg = `Wall bounce ke +${ball.wallRunsAwarded} Run!`;
+            }
+            showCommentary(msg, 1.2);
+            finishBall(1.1, true, 'normal', msg);
+            return;
+          }
+        }
+      }
+
+      // 9. BALL STOPPED NATURALLY
+      if (speed < 18 && ball.z <= 1) {
+        let msg = 'Dot ball!';
+        if (ball.wallRunsAwarded === 0) {
+          const runDist = Math.hypot(ball.x - batsman.x, ball.y - batsman.y);
+          if (runDist > 120) {
+            score += 1;
+            SFX.run();
+            msg = 'Dheere se 1 Run chura liya!';
+          }
+        } else {
+          msg = `Wall bounce ke +${ball.wallRunsAwarded} Run!`;
+        }
+        showCommentary(msg, 1.1);
+        finishBall(1.0, true, 'normal', msg);
+        return;
+      }
+    }
+  }
+}
+
+// ========== DRAWING ==========
+function draw() {
+  ctx.save();
+  ctx.scale(scale, scale);
+
+  if (screenShake > 0) {
+    ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+  }
+
+  drawGaliMap();
+  drawParkedBikes();
+  drawStumps();
+  if (playerRole === 'bowl' && deliveryPhase === 'aim_bowl') drawBowlingUI();
+  if (isOnlineMatch && playerRole === 'bat' && deliveryPhase === 'waiting_bowl') drawWaitingBowlHint();
+  drawObstacles();
+  drawFielders();
+  drawBowler();
+  drawBatsman();
+  if (sharma.active) drawSharmaJi();
+  if (ball && ball.active) drawBall();
+  drawParticles();
+
+  ctx.restore();
+}
+
+function drawWaitingBowlHint() {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+  ctx.beginPath();
+  ctx.roundRect(BASE_W / 2 - 96, BOUNDARY_Y + 12, 192, 22, 8);
+  ctx.fill();
+  ctx.fillStyle = '#88e0ff';
+  ctx.font = 'bold 9.5px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('⏳ OPPONENT BOWL KAR RAHA HAI...', BASE_W / 2, BOUNDARY_Y + 26);
+  ctx.restore();
+}
+
+function drawBowlingUI() {
+  const aimY = CREASE_Y - 12;
+  ctx.save();
+  ctx.strokeStyle = '#ff4444';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(bowlAimX, aimY, 12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(bowlAimX - 16, aimY); ctx.lineTo(bowlAimX + 16, aimY);
+  ctx.moveTo(bowlAimX, aimY - 16); ctx.lineTo(bowlAimX, aimY + 16);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(102, 217, 255, 0.4)';
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(bowler.x, BOWLER_Y + 8);
+  ctx.lineTo(bowlAimX, aimY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const barW = 110, barH = 10;
+  const barX = BASE_W / 2 - barW / 2;
+  const barY = BOUNDARY_Y + 16;
+  ctx.fillStyle = 'rgba(0,0,0,0.75)';
+  ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+  ctx.fillStyle = '#e74c3c';
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = '#2ecc71';
+  ctx.fillRect(barX + barW * 0.35, barY, barW * 0.30, barH);
+  const px = barX + bowlMeter * barW;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(px - 2, barY - 3, 4, barH + 6);
+
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('PRESS BOWL IN GREEN!', BASE_W / 2, barY - 5);
+  ctx.restore();
+}
+
+function drawGaliMap() {
+  ctx.fillStyle = '#5a5248';
+  ctx.fillRect(WALL_LEFT, 0, WALL_RIGHT - WALL_LEFT, BASE_H);
+
+  ctx.fillStyle = 'rgba(255,220,160,0.06)';
+  for (let y = 20; y < BACK_WALL_Y; y += 36) {
+    ctx.fillRect(WALL_LEFT + 12, y, 40, 4);
+    ctx.fillRect(WALL_LEFT + 140, y + 18, 60, 3);
+  }
+
+  ctx.fillStyle = '#7d6b57';
+  ctx.fillRect(BASE_W / 2 - 36, BOWLER_Y - 10, 72, STUMPS_Y - BOWLER_Y + 28);
+
+  ctx.strokeStyle = '#ffcc33';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 6]);
+  ctx.beginPath();
+  ctx.moveTo(WALL_LEFT, BOUNDARY_Y);
+  ctx.lineTo(NAALI_X, BOUNDARY_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(255,204,51,0.85)';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('▲ 4 / 6 BOUNDARY ▲', BASE_W / 2, BOUNDARY_Y - 6);
+
+  ctx.fillStyle = '#4a3728';
+  ctx.fillRect(WALL_LEFT, BACK_WALL_Y, WALL_RIGHT - WALL_LEFT, 8);
+  ctx.fillStyle = 'rgba(255,230,180,0.65)';
+  ctx.font = 'bold 8px sans-serif';
+  ctx.fillText('BACK WALL (+1 RUN)', BASE_W / 2, BACK_WALL_Y + 18);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(BASE_W / 2 - 42, CREASE_Y + 8);
+  ctx.lineTo(BASE_W / 2 + 42, CREASE_Y + 8);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(BASE_W / 2 - 32, BOWLER_Y + 4);
+  ctx.lineTo(BASE_W / 2 + 32, BOWLER_Y + 4);
+  ctx.stroke();
+
+  ctx.fillStyle = '#1f2b24';
+  ctx.fillRect(NAALI_X, 0, NAALI_W, BASE_H);
+  ctx.fillStyle = '#2d4035';
+  ctx.fillRect(NAALI_X + 3, 0, 4, BASE_H);
+  ctx.save();
+  ctx.translate(NAALI_X + 6, 335);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = 'rgba(180,220,180,0.6)';
+  ctx.font = 'bold 8px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('NAALI (-2 RUNS)', 0, 3);
+  ctx.restore();
+
+  const leftHouses = [
+    { y: 0, h: 150, col: '#d9886a' },
+    { y: 150, h: 135, col: '#e8c07d' },
+    { y: 285, h: 165, col: '#8fb8a8' },
+    { y: 450, h: 190, col: '#c98888' }
+  ];
+  for (const h of leftHouses) {
+    ctx.fillStyle = h.col;
+    ctx.fillRect(0, h.y, WALL_LEFT, h.h);
+    ctx.strokeStyle = '#3b2a1e';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, h.y, WALL_LEFT, h.h);
+  }
+
+  const rightHouses = [
+    { y: 0, h: 180, col: '#b898c9' },
+    { y: 180, h: 180, col: '#d4a373' },
+    { y: 360, h: 280, col: '#95b8d1' }
+  ];
+  for (const h of rightHouses) {
+    ctx.fillStyle = h.col;
+    ctx.fillRect(WALL_RIGHT, h.y, BASE_W - WALL_RIGHT, h.h);
+    ctx.strokeStyle = '#3b2a1e';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(WALL_RIGHT, h.y, BASE_W - WALL_RIGHT, h.h);
+  }
+
+  ctx.fillStyle = windowBroken ? '#1a1a1a' : '#7ec8e3';
+  ctx.fillRect(SHARMA_WIN.x, SHARMA_WIN.y, SHARMA_WIN.w, SHARMA_WIN.h);
+  ctx.strokeStyle = '#5c3a21';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(SHARMA_WIN.x, SHARMA_WIN.y, SHARMA_WIN.w, SHARMA_WIN.h);
+
+  if (!windowBroken) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(SHARMA_WIN.x + 8, SHARMA_WIN.y + 34);
+    ctx.lineTo(SHARMA_WIN.x + 28, SHARMA_WIN.y + 10);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(92,58,33,0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(SHARMA_WIN.x + SHARMA_WIN.w / 2, SHARMA_WIN.y);
+    ctx.lineTo(SHARMA_WIN.x + SHARMA_WIN.w / 2, SHARMA_WIN.y + SHARMA_WIN.h);
+    ctx.moveTo(SHARMA_WIN.x, SHARMA_WIN.y + SHARMA_WIN.h / 2);
+    ctx.lineTo(SHARMA_WIN.x + SHARMA_WIN.w, SHARMA_WIN.y + SHARMA_WIN.h / 2);
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#cceeff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(SHARMA_WIN.x, SHARMA_WIN.y);
+    ctx.lineTo(SHARMA_WIN.x + 22, SHARMA_WIN.y + 24);
+    ctx.lineTo(SHARMA_WIN.x + 42, SHARMA_WIN.y + 12);
+    ctx.moveTo(SHARMA_WIN.x + 22, SHARMA_WIN.y + 24);
+    ctx.lineTo(SHARMA_WIN.x + 12, SHARMA_WIN.y + 48);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#1a120b';
+  ctx.font = 'bold 7.5px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('SHARMA JI', SHARMA_WIN.x + SHARMA_WIN.w / 2, SHARMA_WIN.y - 5);
+  ctx.fillText('WINDOW', SHARMA_WIN.x + SHARMA_WIN.w / 2, SHARMA_WIN.y + SHARMA_WIN.h + 11);
+}
+
+function drawParkedBikes() {
+  for (const b of PARKED_BIKES) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(b.x + 3, b.y + 3, b.w, b.h);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(b.x + 5, b.y, 8, 8);
+    ctx.fillRect(b.x + 5, b.y + b.h - 8, 8, 8);
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x + 2, b.y + 6, b.w - 4, b.h - 12);
+    ctx.fillStyle = '#222';
+    ctx.fillRect(b.x + 4, b.y + 14, b.w - 8, 12);
+    ctx.fillStyle = '#ccc';
+    ctx.fillRect(b.x - 1, b.y + 8, b.w + 2, 3);
+  }
+}
+
+function drawStumps() {
+  const sx = BASE_W / 2;
+  ctx.fillStyle = '#b03a2e';
+  ctx.fillRect(sx - 12, STUMPS_Y, 7, 10);
+  ctx.fillRect(sx - 3.5, STUMPS_Y, 7, 10);
+  ctx.fillRect(sx + 5, STUMPS_Y, 7, 10);
+  ctx.strokeStyle = '#641e16';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(sx - 12, STUMPS_Y, 7, 10);
+  ctx.strokeRect(sx - 3.5, STUMPS_Y, 7, 10);
+  ctx.strokeRect(sx + 5, STUMPS_Y, 7, 10);
+}
+
+function drawPerson(x, y, shirtColor, headColor = '#d2996c', scaleP = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scaleP, scaleP);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(2, 5, 11, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = shirtColor;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 11, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = headColor;
+  ctx.beginPath();
+  ctx.arc(0, -1, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1c1410';
+  ctx.beginPath();
+  ctx.arc(0, -2, 5.2, Math.PI, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSpeechBubble(x, y, text) {
+  ctx.save();
+  ctx.font = 'bold 8.5px sans-serif';
+  const tw = ctx.measureText(text).width + 10;
+  ctx.fillStyle = 'rgba(255,255,255,0.94)';
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x - tw / 2, y - 26, tw, 15, 5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#111';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x, y - 15.5);
+  ctx.restore();
+}
+
+function drawShotAimArrow() {
+  if (playerRole !== 'bat' || shotDirection === 'auto' || deliveryPhase === 'sharma_chase') return;
+  let ang = -Math.PI / 2;
+  if (shotDirection === 'left') ang = -Math.PI * 0.72;
+  else if (shotDirection === 'right') ang = -Math.PI * 0.28;
+  else if (shotDirection === 'back') ang = Math.PI * 0.5;
+
+  ctx.save();
+  ctx.translate(batsman.x, batsman.y);
+  ctx.rotate(ang);
+  ctx.strokeStyle = 'rgba(255, 204, 51, 0.75)';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(18, 0);
+  ctx.lineTo(44, 0);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ffcc33';
+  ctx.beginPath();
+  ctx.moveTo(48, 0);
+  ctx.lineTo(40, -5);
+  ctx.lineTo(40, 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBatsman() {
+  drawShotAimArrow();
+
+  if (playerRole === 'bat' && deliveryPhase === 'inplay' && ball.active && !ball.hitByBat) {
+    ctx.strokeStyle = 'rgba(255, 204, 51, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(batsman.x, batsman.y, 28, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  }
+
+  ctx.save();
+  ctx.translate(batsman.x, batsman.y);
+  const swingAngle = batSwing > 0 ? (-Math.PI * 0.9 + (1 - batSwing) * Math.PI * 1.4) : 0.6;
+  if (batSwing > 0) {
+    ctx.strokeStyle = 'rgba(255, 230, 100, 0.5)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, -Math.PI * 0.85, swingAngle);
+    ctx.stroke();
+  }
+  ctx.rotate(swingAngle);
+  ctx.fillStyle = '#deb887';
+  ctx.fillRect(8, -3, 22, 6);
+  ctx.fillStyle = '#4a2e14';
+  ctx.fillRect(2, -1.5, 7, 3);
+  ctx.restore();
+
+  drawPerson(batsman.x, batsman.y, playerRole === 'bat' ? '#2ecc71' : '#e67e22');
+}
+
+function drawBowler() {
+  drawPerson(bowler.x, bowler.y, playerRole === 'bowl' ? '#2ecc71' : '#3498db');
+  if (deliveryPhase === 'runup') {
+    ctx.strokeStyle = '#d2996c';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(bowler.x + 8, bowler.y);
+    ctx.lineTo(bowler.x + 8 + Math.cos(bowler.armAngle) * 10, bowler.y + Math.sin(bowler.armAngle) * 10);
+    ctx.stroke();
+  }
+}
+
+function drawFielders() {
+  for (const f of fielders) {
+    drawPerson(f.x, f.y, f.shirt);
+    if ((f.state === 'chatting' || f.state === 'panic') && f.chatMsg) {
+      drawSpeechBubble(f.x, f.y, f.chatMsg);
+    }
+  }
+}
+
+function drawSharmaJi() {
+  drawPerson(sharma.x, sharma.y, '#f5f5dc', '#c68642', 1.18);
+  ctx.save();
+  ctx.translate(sharma.x + 12, sharma.y - 6);
+  ctx.rotate(Math.sin(Date.now() * 0.03) * 0.9);
+  ctx.fillStyle = '#e74c3c';
+  ctx.fillRect(-3.5, -8, 7, 15);
+  ctx.restore();
+
+  drawSpeechBubble(sharma.x, sharma.y - 4, 'MATCH BAND! 🩴');
+}
+
+function drawObstacles() {
+  for (const o of obstacles) {
+    if (o.type === 'passerby') {
+      drawPerson(o.x, o.y, o.shirt, '#c68642', 0.95);
+      continue;
+    }
+
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    if (o.vx < 0) ctx.scale(-1, 1);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, o.w / 2, o.h / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (o.type === 'cow') {
+      ctx.fillStyle = '#f5f0e6';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 18, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8d5524';
+      ctx.beginPath();
+      ctx.arc(-5, -2, 5, 0, Math.PI * 2);
+      ctx.arc(6, 3, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f5f0e6';
+      ctx.beginPath();
+      ctx.arc(19, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#555';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(19, -5); ctx.lineTo(23, -9);
+      ctx.moveTo(19, 5); ctx.lineTo(23, 9);
+      ctx.stroke();
+    } else if (o.type === 'scooty') {
+      ctx.fillStyle = '#f39c12';
+      ctx.fillRect(-16, -7, 32, 14);
+      ctx.fillStyle = '#222';
+      ctx.fillRect(-10, -5, 14, 10);
+      ctx.fillStyle = '#fff9c4';
+      ctx.fillRect(15, -4, 4, 8);
+      ctx.fillStyle = '#2c3e50';
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (o.type === 'doodhwala') {
+      ctx.strokeStyle = '#222';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-16, 0); ctx.lineTo(16, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#bdc3c7';
+      ctx.beginPath();
+      ctx.arc(-10, -7, 5, 0, Math.PI * 2);
+      ctx.arc(-10, 7, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ecf0f1';
+      ctx.beginPath();
+      ctx.ellipse(2, 0, 6, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8d5524';
+      ctx.beginPath();
+      ctx.arc(3, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (o.type === 'dog') {
+      ctx.fillStyle = '#c68642';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 9, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(9, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c68642';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-9, 0);
+      ctx.lineTo(-14, Math.sin(o.anim * 2) * 4);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawBall() {
+  const shadowScale = Math.max(0.45, 1 - ball.z / 70);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath();
+  ctx.ellipse(ball.x + 2, ball.y + 3, ball.r * shadowScale, ball.r * 0.7 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const drawR = ball.r * (1 + ball.z / 45);
+  const drawY = ball.y - ball.z * 0.85;
+  ctx.fillStyle = '#ccff00';
+  ctx.beginPath();
+  ctx.arc(ball.x, drawY, drawR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#6b8e00';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ========== MAIN LOOP ==========
+function loop(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+
+  if (gameState === STATE.PLAYING) {
+    update(dt);
+    draw();
+  }
+  requestAnimationFrame(loop);
+}
+
+loadHS();
+updateHUD();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
